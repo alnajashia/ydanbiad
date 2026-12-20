@@ -303,3 +303,42 @@ test('permission override models do not expect an auto-incrementing id', functio
     expect((new UserPermission)->incrementing)->toBeFalse()
         ->and((new JobPermission)->incrementing)->toBeFalse();
 });
+
+
+test('admin edits role default permissions and they take effect', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+
+    $this->getJson('/api/admin/roles/employee/permissions')
+        ->assertOk()
+        ->assertJsonPath('role', 'employee')
+        ->assertJsonFragment(['shipments.view']);
+
+    // Replace employee defaults: only shipments.view stays.
+    $this->putJson('/api/admin/roles/employee/permissions', [
+        'permissions' => ['shipments.view', 'not.a.real.code'],
+    ])->assertOk()->assertJsonPath('permissions', ['shipments.view']);
+
+    // Catalog endpoint now reports the edited defaults, not the seed.
+    $defaults = $this->getJson('/api/admin/permissions')->assertOk()->json('role_defaults');
+    expect($defaults['employee'])->toBe(['shipments.view']);
+
+    // A fresh employee's effective permissions follow the new defaults.
+    $employee = User::factory()->employee()->create();
+    $service = app(PermissionService::class);
+    expect($service->has($employee, 'shipments.view'))->toBeTrue()
+        ->and($service->has($employee, 'shipments.create'))->toBeFalse();
+
+    // Empty list is a valid edit (deny everything by default).
+    $this->putJson('/api/admin/roles/employee/permissions', ['permissions' => []])
+        ->assertOk()->assertJsonPath('permissions', []);
+});
+
+test('role defaults are not editable for admin or unknown roles, nor by non-admins', function () {
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $this->putJson('/api/admin/roles/admin/permissions', ['permissions' => []])->assertNotFound();
+    $this->getJson('/api/admin/roles/nope/permissions')->assertNotFound();
+
+    Sanctum::actingAs(User::factory()->employee()->create());
+    $this->getJson('/api/admin/roles/employee/permissions')->assertForbidden();
+    $this->putJson('/api/admin/roles/employee/permissions', ['permissions' => []])->assertForbidden();
+});

@@ -97,6 +97,58 @@ class PermissionService
     }
 
     /**
+     * Default grants per role as stored in the database — the single
+     * source of truth the admin role-permissions page edits. Roles
+     * with no grants still appear with an empty list; admin is absent
+     * because admins bypass every check.
+     *
+     * @return array<string, list<string>>
+     */
+    public function roleDefaults(): array
+    {
+        $defaults = [];
+        foreach (array_keys(PermissionCatalog::roleDefaults()) as $role) {
+            $defaults[$role] = [];
+        }
+
+        foreach (DB::table('role_permissions')->orderBy('permission_code')->get() as $row) {
+            if (isset($defaults[$row->role]) && PermissionCatalog::exists($row->permission_code)) {
+                $defaults[$row->role][] = $row->permission_code;
+            }
+        }
+
+        return $defaults;
+    }
+
+    /**
+     * Replace one role's default grants with exactly $codes.
+     * Per-employee and per-job overrides are untouched and still win
+     * over these defaults.
+     *
+     * @param  list<string>  $codes
+     */
+    public function setRoleDefaults(string $role, array $codes): void
+    {
+        $codes = array_values(array_unique(array_filter(
+            $codes,
+            fn ($code) => is_string($code) && PermissionCatalog::exists($code),
+        )));
+
+        DB::transaction(function () use ($role, $codes) {
+            DB::table('role_permissions')->where('role', $role)->delete();
+
+            if ($codes !== []) {
+                DB::table('role_permissions')->insertOrIgnore(array_map(fn ($code) => [
+                    'role' => $role,
+                    'permission_code' => $code,
+                ], $codes));
+            }
+        });
+
+        $this->bumpCacheVersion();
+    }
+
+    /**
      * The job title held by the user's employee profile, if any.
      */
     public function jobIdFor(User $user): ?int
