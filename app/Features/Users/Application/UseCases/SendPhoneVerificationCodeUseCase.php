@@ -6,7 +6,7 @@ use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
-use App\Features\Users\Infrastructure\Persistence\Models\User;
+use App\Features\Users\Application\Services\AuthError;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -39,23 +39,17 @@ class SendPhoneVerificationCodeUseCase
      */
     public function execute(PhoneNumber $phone): array
     {
-        if (User::query()->where('phone', $phone->value)->exists()) {
+        // Checked BEFORE any code is stored or queued: a number
+        // that already has an account can never register again,
+        // and the user is told so plainly instead of being sent
+        // to the OTP screen to fail there.
+        if (AuthError::phoneAlreadyRegistered($phone)) {
             $this->activity->log(null, 'phone.code_send_failed', null, [], [
                 'phone' => $phone->value,
                 'reason' => 'already_registered',
             ]);
 
-            $message = __('auth.phone_already_registered');
-            $exception = ValidationException::withMessages([
-                'phone' => [$message],
-            ]);
-            $exception->response = response()->json([
-                'message' => $message,
-                'errors' => ['phone' => [$message]],
-                'code' => 'phone_already_registered',
-            ], 422);
-
-            throw $exception;
+            AuthError::throwKnown('phone', 'phone_already_registered', 'auth.phone_already_registered');
         }
 
         $record = PhoneVerification::query()->firstOrNew(['phone' => $phone->value]);

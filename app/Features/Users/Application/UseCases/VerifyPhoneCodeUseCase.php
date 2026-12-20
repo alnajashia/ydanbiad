@@ -3,11 +3,11 @@
 namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Users\Application\Services\AuthError;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Pre-registration phone verification (step 2 of 2): check the code the
@@ -31,6 +31,18 @@ class VerifyPhoneCodeUseCase
      */
     public function execute(PhoneNumber $phone, string $code): array
     {
+        // The number may have been registered after the code was
+        // requested (or the code predates the account): refuse
+        // with the duplicate reason, not a code error.
+        if (AuthError::phoneAlreadyRegistered($phone)) {
+            $this->activity->log(null, 'phone.code_verification_failed', null, [], [
+                'phone' => $phone->value,
+                'reason' => 'already_registered',
+            ]);
+
+            AuthError::throwKnown('phone', 'phone_already_registered', 'auth.phone_already_registered');
+        }
+
         $record = PhoneVerification::query()->where('phone', $phone->value)->first();
 
         if ($record === null || $record->isCodeExpired()) {
@@ -39,9 +51,7 @@ class VerifyPhoneCodeUseCase
                 'reason' => 'invalid_or_expired',
             ]);
 
-            throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
-            ]);
+            AuthError::throwKnown('code', 'phone_code_expired', 'auth.phone_code_expired');
         }
 
         if ($record->attempts >= self::MAX_ATTEMPTS) {
@@ -50,9 +60,7 @@ class VerifyPhoneCodeUseCase
                 'reason' => 'too_many_attempts',
             ]);
 
-            throw ValidationException::withMessages([
-                'code' => ['Too many incorrect attempts. Please request a new code.'],
-            ]);
+            AuthError::throwKnown('code', 'phone_code_locked', 'auth.phone_code_locked');
         }
 
         if (! Hash::check($code, $record->code_hash)) {
@@ -64,9 +72,7 @@ class VerifyPhoneCodeUseCase
                 'attempts' => $record->attempts,
             ]);
 
-            throw ValidationException::withMessages([
-                'code' => ['The verification code is invalid.'],
-            ]);
+            AuthError::throwKnown('code', 'phone_code_wrong', 'auth.phone_code_wrong');
         }
 
         $token = Str::random(32);

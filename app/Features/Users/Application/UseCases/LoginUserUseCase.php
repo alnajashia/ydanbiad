@@ -5,11 +5,11 @@ namespace App\Features\Users\Application\UseCases;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Audit\Infrastructure\Persistence\Models\ActivityLog;
 use App\Features\Users\Application\DTOs\LoginDTO;
+use App\Features\Users\Application\Services\AuthError;
 use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
-use Illuminate\Validation\ValidationException;
 
 class LoginUserUseCase
 {
@@ -22,7 +22,7 @@ class LoginUserUseCase
     /**
      * @return array{user: UserEntity, access_token: string, refresh_token: string, token_type: string, expires_in: int}
      *
-     * @throws ValidationException
+     * @throws \Illuminate\Validation\ValidationException
      */
     public function execute(LoginDTO $dto): array
     {
@@ -31,9 +31,7 @@ class LoginUserUseCase
         if ($user === null) {
             $this->logFailedAttempt($dto->phone->value, 'invalid_credentials');
 
-            throw ValidationException::withMessages([
-                'phone' => [__('auth.invalid_credentials')],
-            ]);
+            AuthError::throwKnown('phone', 'invalid_credentials', 'auth.invalid_credentials');
         }
 
         if (! $user->canAuthenticate()) {
@@ -41,11 +39,11 @@ class LoginUserUseCase
 
             // Credentials were correct, so it is safe to say WHY the
             // account cannot log in: suspended vs awaiting activation.
-            throw ValidationException::withMessages([
-                'phone' => [__($user->isSuspended()
-                    ? 'auth.account_suspended'
-                    : 'auth.account_pending_activation')],
-            ]);
+            AuthError::throwKnown(
+                'phone',
+                $user->isSuspended() ? 'account_suspended' : 'account_pending_activation',
+                $user->isSuspended() ? 'auth.account_suspended' : 'auth.account_pending_activation',
+            );
         }
 
         $userModel = User::query()->find($user->id);

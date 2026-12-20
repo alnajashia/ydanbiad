@@ -5,6 +5,7 @@ namespace App\Features\Users\Application\UseCases;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Users\Application\DTOs\RegisterUserDTO;
+use App\Features\Users\Application\Services\AuthError;
 use App\Features\Users\Application\Services\IdentityImageStorage;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
@@ -13,7 +14,6 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 
 class RegisterUserUseCase
 {
@@ -34,6 +34,20 @@ class RegisterUserUseCase
      */
     public function execute(RegisterUserDTO $dto): UserEntity
     {
+        // Re-checked here (not only in request validation) so a
+        // duplicate that validation cannot see — a stored phone
+        // in international form, or an account created after the
+        // code was verified — still gets the plain duplicate
+        // reason instead of a database error, and before any
+        // identity image is stored.
+        if (AuthError::phoneAlreadyRegistered($dto->phone)) {
+            AuthError::throwKnown('phone', 'phone_already_registered', 'auth.phone_already_registered');
+        }
+
+        if (User::query()->where('identity_number', $dto->identityNumber)->exists()) {
+            AuthError::throwKnown('identity_number', 'identity_already_registered', 'auth.identity_already_registered');
+        }
+
         $this->verifyPhoneToken($dto);
 
         $dto = $dto->withStoredImages(
@@ -75,9 +89,7 @@ class RegisterUserUseCase
             && Hash::check($dto->phoneVerificationToken, (string) $record->verification_token_hash);
 
         if (! $valid) {
-            throw ValidationException::withMessages([
-                'phone_verification_token' => ['The phone number has not been verified.'],
-            ]);
+            AuthError::throwKnown('phone_verification_token', 'phone_not_verified', 'auth.phone_not_verified');
         }
     }
 

@@ -21,7 +21,7 @@ class IdentityImageRule implements ValidationRule
     {
         if (is_string($value)) {
             if (! preg_match(self::PATH_PATTERN, $value)) {
-                $fail('The :attribute must be a valid uploaded image key or image file.');
+                $fail('صورة الهوية غير صالحة، اختر صورة JPG أو PNG واضحة وحاول مجدداً.');
             }
 
             return;
@@ -34,12 +34,14 @@ class IdentityImageRule implements ValidationRule
             );
 
             if ($validator->fails()) {
-                $fail($validator->errors()->first($attribute));
+                $fail($value->getSize() > 5120 * 1024
+                    ? 'صورة الهوية كبيرة جداً، اختر صورة أصغر وحاول مجدداً.'
+                    : 'صورة الهوية غير صالحة، اختر صورة JPG أو PNG واضحة وحاول مجدداً.');
             }
 
             return;
         }
 
-        $fail('The :attribute must be an image file or a valid uploaded image key.');
+        $fail('صورة الهوية مطلوبة، اختر صورة JPG أو PNG واضحة.');
     }
 }
