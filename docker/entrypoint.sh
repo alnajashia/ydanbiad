@@ -16,10 +16,15 @@ rm -f /etc/nginx/sites-enabled/default
 # Run PostgreSQL migrations
 php artisan migrate --force
 
-# TEMPORARY (owner request 2026-12-20): run ProductionSeeder on every boot
-# so the hard-coded system-admin account is created/updated. Restore the
-# first-boot-only seeding when the hard-coded admin is removed.
-php artisan db:seed --class=ProductionSeeder --force
+# Run ProductionSeeder ONLY on first boot (empty cities table) or when forced
+if [ "${RUN_SEEDER_ON_BOOT:-false}" = "true" ]; then
+  php artisan db:seed --class=ProductionSeeder --force
+else
+  CITY_COUNT=$(php artisan tinker --execute="echo \App\Features\Customers\Infrastructure\Persistence\Models\City::count();" 2>/dev/null | tr -dc '0-9' || echo "0")
+  if [ "${CITY_COUNT:-0}" -eq 0 ]; then
+    php artisan db:seed --class=ProductionSeeder --force
+  fi
+fi
 
 php artisan storage:link || true
 php artisan config:cache
