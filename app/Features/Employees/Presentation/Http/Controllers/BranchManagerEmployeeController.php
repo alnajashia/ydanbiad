@@ -70,7 +70,8 @@ class BranchManagerEmployeeController extends Controller
     /**
      * Assign an existing account as an employee of the manager's own
      * branch. The «مدير فرع» job stays admin-only, and the account
-     * role follows the job («أمين مخزن» → warehouse_keeper).
+     * role follows the job (JobRoleResolver, applied centrally in
+     * CreateEmployeeUseCase: «موصل» → courier, «سائق» → driver…).
      */
     public function storeExisting(StoreExistingBranchEmployeeRequest $request): JsonResponse
     {
@@ -92,14 +93,6 @@ class BranchManagerEmployeeController extends Controller
             throw ValidationException::withMessages([
                 'user_id' => 'لا يمكن إسناد هذا الحساب كموظف فرع.',
             ]);
-        }
-
-        $role = $job->name === CreateBranchEmployeeUseCase::WAREHOUSE_KEEPER_JOB_NAME
-            ? UserRole::WarehouseKeeper
-            : UserRole::Employee;
-
-        if ($user->role !== $role && in_array($user->role, [UserRole::Employee, UserRole::WarehouseKeeper], true)) {
-            $user->update(['role' => $role]);
         }
 
         $employee = $this->createEmployee->execute(new CreateEmployeeDTO(

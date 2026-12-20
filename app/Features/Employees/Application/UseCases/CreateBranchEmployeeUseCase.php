@@ -4,6 +4,7 @@ namespace App\Features\Employees\Application\UseCases;
 
 use App\Features\Employees\Application\DTOs\CreateEmployeeDTO;
 use App\Features\Employees\Application\Support\BranchEmployeeAuthorizer;
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
@@ -21,7 +22,10 @@ use Illuminate\Validation\ValidationException;
  * One-step employee creation for a branch manager (Ahmed, 2026-12-17):
  * user account + employee profile in a single transaction, always in
  * the manager's own branch. The account role is derived from the job
- * («أمين مخزن» → warehouse_keeper, everything else → employee); the
+ * by JobRoleResolver («موصل» → courier, «سائق» → driver,
+ * «أمين مخزن» → warehouse_keeper, «مدير فرع» → branch_manager,
+ * anything else → employee) so the assignment rosters, which filter
+ * by role, always agree with the employees list; the
  * «مدير فرع» job is refused — only the system admin appoints branch
  * managers, and customers are never created from the branch console.
  */
@@ -67,11 +71,7 @@ class CreateBranchEmployeeUseCase
             ]);
         }
 
-        $role = match ($job->name) {
-            BranchManagerSynchronizer::MANAGER_JOB_NAME => UserRole::BranchManager,
-            self::WAREHOUSE_KEEPER_JOB_NAME => UserRole::WarehouseKeeper,
-            default => UserRole::Employee,
-        };
+        $role = JobRoleResolver::roleForJobName($job->name);
 
         return DB::transaction(function () use ($data, $branchId, $job, $role): array {
             $user = $this->createUser->execute(CreateUserDTO::toDto([
