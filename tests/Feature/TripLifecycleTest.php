@@ -233,7 +233,7 @@ test('the driver can also confirm arrival', function () {
         'source_branch_id' => $source->id,
         'destination_branch_id' => $destination->id,
         'driver_user_id' => $driver->id,
-        'otp_code' => '445566',
+        'otp_code' => \Illuminate\Support\Facades\Hash::make('445566'),
     ]);
 
     Sanctum::actingAs($driver);

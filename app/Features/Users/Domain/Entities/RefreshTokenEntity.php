@@ -2,7 +2,6 @@
 
 namespace App\Features\Users\Domain\Entities;
 
-use App\Features\Users\Infrastructure\Persistence\Models\RefreshToken;
 use DateTimeImmutable;
 
 final readonly class RefreshTokenEntity
@@ -30,18 +29,5 @@ final readonly class RefreshTokenEntity
     public function isValid(): bool
     {
         return ! $this->isExpired() && ! $this->isRevoked();
-    }
-
-    public static function fromModel(RefreshToken $token): self
-    {
-        return new self(
-            id: $token->id,
-            userId: $token->user_id,
-            tokenHash: $token->token,
-            accessTokenId: $token->access_token_id,
-            expiresAt: $token->expires_at->toDateTimeImmutable(),
-            revokedAt: $token->revoked_at?->toDateTimeImmutable(),
-            createdAt: $token->created_at?->toDateTimeImmutable(),
-        );
     }
 }

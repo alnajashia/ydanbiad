@@ -13,7 +13,7 @@ use App\Features\Users\Application\UseCases\ListUsersUseCase;
 use App\Features\Users\Application\UseCases\UpdateUserUseCase;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Enums\UserStatus;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class UserService
 {
@@ -26,9 +26,9 @@ class UserService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, UserEntity>
+     * @return PaginatedResult<int, UserEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         return $this->listUsers->execute($perPage);
     }

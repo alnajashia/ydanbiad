@@ -4,6 +4,7 @@ namespace App\Features\Users\Infrastructure\Persistence\Repositories;
 
 use App\Features\Users\Domain\Entities\RefreshTokenEntity;
 use App\Features\Users\Domain\Repositories\RefreshTokenRepositoryInterface;
+use App\Features\Users\Infrastructure\Persistence\Mappers\RefreshTokenMapper;
 use App\Features\Users\Infrastructure\Persistence\Models\RefreshToken;
 
 class EloquentRefreshTokenRepository implements RefreshTokenRepositoryInterface
@@ -15,7 +16,7 @@ class EloquentRefreshTokenRepository implements RefreshTokenRepositoryInterface
     {
         $model = RefreshToken::query()->create($data);
 
-        return RefreshTokenEntity::fromModel($model->refresh());
+        return RefreshTokenMapper::toEntity($model->refresh());
     }
 
     public function findByHash(string $hash): ?RefreshTokenEntity
@@ -26,7 +27,7 @@ class EloquentRefreshTokenRepository implements RefreshTokenRepositoryInterface
             return null;
         }
 
-        return RefreshTokenEntity::fromModel($model);
+        return RefreshTokenMapper::toEntity($model);
     }
 
     public function revoke(RefreshTokenEntity $token): RefreshTokenEntity
@@ -34,7 +35,7 @@ class EloquentRefreshTokenRepository implements RefreshTokenRepositoryInterface
         $model = RefreshToken::query()->findOrFail($token->id);
         $model->update(['revoked_at' => now()]);
 
-        return RefreshTokenEntity::fromModel($model->refresh());
+        return RefreshTokenMapper::toEntity($model->refresh());
     }
 
     public function revokeAllForUser(int $userId): void

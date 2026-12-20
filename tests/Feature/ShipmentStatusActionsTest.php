@@ -78,12 +78,14 @@ test('the sender edits his shipment while it is still with him and the price rec
         ->and($shipment->parcels)->toHaveCount(1);
 });
 
-test('the sender deletes his shipment completely while it is still with him', function () {
+test('the sender deletes his shipment while it is still with him', function () {
     $shipment = statusActionsShipment();
 
     $this->deleteJson("/api/customer/shipments/{$shipment->id}")->assertOk();
 
+    // DB-003: soft delete — gone from normal queries, row retained.
     expect(Shipment::query()->find($shipment->id))->toBeNull();
+    $this->assertSoftDeleted('shipments', ['id' => $shipment->id]);
 });
 
 test('cancel keeps the shipment in the database and the sender can undo it', function () {
