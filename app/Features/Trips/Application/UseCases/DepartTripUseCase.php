@@ -16,6 +16,7 @@ use App\Features\Trips\Domain\ValueObjects\TripOtp;
 use App\Features\Trips\Infrastructure\Persistence\Models\Trip;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class DepartTripUseCase
@@ -50,7 +51,9 @@ class DepartTripUseCase
 
             $trip->update([
                 'status' => TripStatus::InProgress,
-                'otp_code' => $otp->value,
+                // DB-004: only the hash is stored; the plain code is
+                // returned/notified once and never persisted.
+                'otp_code' => Hash::make($otp->value),
                 'departed_at' => $now,
             ]);
 

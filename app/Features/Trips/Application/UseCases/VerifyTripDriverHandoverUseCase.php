@@ -9,6 +9,7 @@ use App\Features\Trips\Domain\Enums\TripStatus;
 use App\Features\Trips\Domain\Repositories\TripRepositoryInterface;
 use App\Features\Trips\Infrastructure\Persistence\Models\Trip;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -47,7 +48,7 @@ class VerifyTripDriverHandoverUseCase
             ]);
         }
 
-        if ($trip->otp_code === null || ! hash_equals($trip->otp_code, $code)) {
+        if ($trip->otp_code === null || ! Hash::check($code, $trip->otp_code)) {
             throw ValidationException::withMessages([
                 'code' => ['Verification code is invalid or expired.'],
             ]);

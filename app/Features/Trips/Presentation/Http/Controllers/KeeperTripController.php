@@ -7,6 +7,7 @@ use App\Features\Trips\Application\Services\TripService;
 use App\Features\Trips\Domain\Enums\TripStatus;
 use App\Features\Trips\Presentation\Http\Resources\TripResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -32,10 +33,13 @@ class KeeperTripController extends Controller
             return TripResource::collection(collect());
         }
 
-        return TripResource::collection($this->tripService->paginateForBranch(
-            $keeper->branchId,
-            $perPage,
-            TripStatus::tryFrom((string) $request->input('status')),
+        return TripResource::collection(PaginatorAdapter::toLengthAwarePaginator(
+            $this->tripService->paginateForBranch(
+                $keeper->branchId,
+                $perPage,
+                TripStatus::tryFrom((string) $request->input('status')),
+            ),
+            $request,
         ));
     }
 

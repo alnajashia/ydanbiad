@@ -7,6 +7,7 @@ use App\Features\Trips\Domain\Enums\TripStatus;
 use App\Features\Trips\Domain\Repositories\TripRepositoryInterface;
 use App\Features\Trips\Infrastructure\Persistence\Mappers\TripMapper;
 use App\Features\Trips\Infrastructure\Persistence\Models\Trip;
+use App\Shared\Domain\Pagination\PaginatedResult;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -79,9 +80,9 @@ class EloquentTripRepository implements TripRepositoryInterface
 
     /**
      * @param  array{status?: TripStatus|null, source_branch_id?: int|null, destination_branch_id?: int|null, driver_user_id?: int|null}  $filters
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginate(int $perPage = 15, array $filters = []): LengthAwarePaginator
+    public function paginate(int $perPage = 15, array $filters = []): PaginatedResult
     {
         $query = $this->withAggregates(Trip::query()->latest());
 
@@ -99,9 +100,9 @@ class EloquentTripRepository implements TripRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): PaginatedResult
     {
         $query = $this->withAggregates(Trip::query()->latest())
             ->where('driver_user_id', $driverUserId);
@@ -113,7 +114,7 @@ class EloquentTripRepository implements TripRepositoryInterface
         return $this->mapPaginator($query->paginate($perPage));
     }
 
-    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): PaginatedResult
     {
         $query = $this->withAggregates(Trip::query()->latest())
             ->where(function ($query) use ($branchId): void {
@@ -167,9 +168,9 @@ class EloquentTripRepository implements TripRepositoryInterface
 
     /**
      * @param  LengthAwarePaginator<int, Trip>  $paginator
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    private function mapPaginator(LengthAwarePaginator $paginator): LengthAwarePaginator
+    private function mapPaginator(LengthAwarePaginator $paginator): PaginatedResult
     {
         $paginator->setCollection(
             $paginator->getCollection()->map(
@@ -177,6 +178,11 @@ class EloquentTripRepository implements TripRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 }

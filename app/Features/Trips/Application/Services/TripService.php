@@ -18,7 +18,7 @@ use App\Features\Trips\Application\UseCases\VerifyTripDriverHandoverUseCase;
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class TripService
 {
@@ -38,25 +38,25 @@ class TripService
 
     /**
      * @param  array{status?: TripStatus|null, source_branch_id?: int|null, destination_branch_id?: int|null, driver_user_id?: int|null}  $filters
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginate(int $perPage = 15, array $filters = []): LengthAwarePaginator
+    public function paginate(int $perPage = 15, array $filters = []): PaginatedResult
     {
         return $this->listTrips->execute($perPage, $filters);
     }
 
     /**
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): PaginatedResult
     {
         return $this->listTrips->forDriver($driverUserId, $perPage, $status);
     }
 
     /**
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator
+    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): PaginatedResult
     {
         return $this->listTrips->forBranch($branchId, $perPage, $status);
     }
