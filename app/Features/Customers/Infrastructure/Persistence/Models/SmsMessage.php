@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
+use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewayDevice;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Database\Factories\SmsMessageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'purpose',
     'shipment_id',
     'user_id',
+    'gateway_device_id',
     'status',
     'attempts',
     'sim_slot_used',
@@ -43,6 +45,7 @@ class SmsMessage extends Model
     {
         return [
             'attempts' => 'integer',
+            'gateway_device_id' => 'integer',
             'sim_slot_used' => 'integer',
             'sent_at' => 'datetime',
             'failed_at' => 'datetime',
@@ -57,5 +60,15 @@ class SmsMessage extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The sender phone this message is assigned to / was claimed by.
+     * withTrashed so the admin log keeps showing the device name even
+     * after the device itself is deleted.
+     */
+    public function gatewayDevice(): BelongsTo
+    {
+        return $this->belongsTo(SmsGatewayDevice::class, 'gateway_device_id')->withTrashed();
     }
 }
