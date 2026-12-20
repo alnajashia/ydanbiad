@@ -84,6 +84,8 @@ Route::prefix('sms-gateway')
     ->middleware([VerifySmsGatewayKey::class, 'throttle:60,1'])
     ->group(function () {
         Route::post('/devices/register', [SmsGatewayController::class, 'register']);
+        // First-open device-account login on the phone; throttled like the normal login.
+        Route::post('/devices/login', [SmsGatewayController::class, 'login'])->middleware('throttle:5,1');
         Route::get('/config', [SmsGatewayController::class, 'config']);
         Route::get('/pending', [SmsGatewayController::class, 'pending']);
         Route::post('/{id}/report', [SmsGatewayController::class, 'report'])->whereNumber('id');
@@ -124,10 +126,13 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/messages/{id}/retry', [AdminSmsGatewayController::class, 'retry'])->whereNumber('id');
             // Multi-device management: each sender phone separately
             Route::get('/devices', [AdminSmsGatewayController::class, 'devices']);
+            Route::post('/devices', [AdminSmsGatewayController::class, 'storeDevice']);
             Route::put('/devices/{id}', [AdminSmsGatewayController::class, 'updateDevice'])->whereNumber('id');
             Route::patch('/devices/{id}', [AdminSmsGatewayController::class, 'updateDevice'])->whereNumber('id');
             Route::delete('/devices/{id}', [AdminSmsGatewayController::class, 'destroyDevice'])->whereNumber('id');
             Route::post('/devices/{id}/test', [AdminSmsGatewayController::class, 'sendDeviceTest'])->whereNumber('id')->middleware('throttle:10,1');
+            Route::post('/devices/{id}/approve', [AdminSmsGatewayController::class, 'approveDevice'])->whereNumber('id');
+            Route::post('/devices/{id}/revoke', [AdminSmsGatewayController::class, 'revokeDevice'])->whereNumber('id');
         });
 
         // Admin user management

@@ -39,9 +39,12 @@ test('admin can allow the sms app to connect again', function () {
     $this->patchJson('/api/admin/sms-gateway/settings', ['connection_blocked' => false])
         ->assertOk()->assertJsonPath('settings.connection_blocked', false);
 
+    // The total stop is lifted (no longer connection_blocked); a
+    // legacy request without device login is now refused with
+    // device_login_required instead.
     $this->withHeaders(['X-SMS-GATEWAY-KEY' => 'test-gateway-key'])
         ->getJson('/api/sms-gateway/config')
-        ->assertOk()->assertJsonPath('config.connection_blocked', false);
+        ->assertForbidden()->assertJsonPath('code', 'device_login_required');
 });
 
 test('non admin cannot block the sms app connection', function () {
