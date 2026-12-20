@@ -2,7 +2,6 @@
 
 namespace App\Features\SmsGateway\Presentation\Http\Middleware;
 
-use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewaySetting;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,7 +18,8 @@ class VerifySmsGatewayKey
 
         if ($expected === '') {
             return response()->json([
-                'message' => 'SMS Gateway key is not configured on the server (set SMS_GATEWAY_KEY).',
+                'message' => 'تعذر التحقق من اتصال التطبيق بالنظام، راجع مدير النظام.',
+                'code' => 'gateway_key_not_configured',
             ], 503);
         }
 
@@ -27,19 +27,18 @@ class VerifySmsGatewayKey
 
         if ($provided === '' || ! hash_equals($expected, $provided)) {
             return response()->json([
-                'message' => 'Invalid SMS Gateway key.',
+                'message' => 'تعذر التحقق من اتصال التطبيق بالنظام، راجع مدير النظام.',
+                'code' => 'invalid_gateway_key',
             ], 401);
         }
 
-        // Total stop ordered by the system admin: the app cannot connect,
-        // fetch messages, report results, or even refresh its heartbeat,
-        // exactly as if it did not exist, until the admin allows it again.
-        if (SmsGatewaySetting::current()->connection_blocked) {
-            return response()->json([
-                'message' => 'أوقف مدير النظام الاتصال بهذا التطبيق.',
-                'code' => 'connection_blocked',
-            ], 403);
-        }
+        // NOTE: there is deliberately NO global connection block here.
+        // Control is per device account only (each device's own
+        // connection_blocked flag, checked in SmsGatewayController
+        // after the device is identified). A legacy global flag once
+        // blocked every phone — including the login endpoint — even
+        // after its admin UI was deleted, so an allowed device could
+        // never log in. It must never come back in this middleware.
 
         return $next($request);
     }
