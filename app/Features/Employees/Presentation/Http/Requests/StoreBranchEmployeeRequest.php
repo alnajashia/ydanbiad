@@ -40,12 +40,12 @@ class StoreBranchEmployeeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'full_name' => ['required', 'string', 'max:255', Rule::unique('users', 'full_name')],
-            'phone' => ['required', 'string', new PhoneNumberRule, Rule::unique('users', 'phone')],
+            'full_name' => ['required', 'string', 'max:255'],
+            'phone' => ['required', 'string', new PhoneNumberRule, Rule::unique('users', 'phone')->whereNull('deleted_at')],
             'password' => ['required', 'string', 'min:8'],
             'gender' => ['required', new Enum(Gender::class)],
             'identity_type' => ['required', new Enum(IdentityType::class)],
-            'identity_number' => ['required', 'string', 'max:100', Rule::unique('users', 'identity_number')],
+            'identity_number' => ['required', 'string', 'max:100', Rule::unique('users', 'identity_number')->whereNull('deleted_at')],
             'identity_front_image' => ['required', new IdentityImageRule],
             'identity_back_image' => ['required', new IdentityImageRule],
             'identity_expiry_date' => ['required', 'date'],
@@ -67,7 +67,6 @@ class StoreBranchEmployeeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'full_name.unique' => 'يوجد مستخدم مسجل بهذا الاسم مسبقاً.',
             'phone.unique' => 'رقم الهاتف مسجل مسبقاً لحساب آخر.',
             'identity_number.unique' => 'رقم الهوية مسجل مسبقاً لحساب آخر.',
             'job_id.required_without' => 'اختر وظيفة الموظف.',

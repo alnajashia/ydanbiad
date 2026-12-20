@@ -3,6 +3,7 @@
 namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Users\Application\DTOs\CreateUserDTO;
+use App\Features\Users\Application\Services\IdentityImageStorage;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use Illuminate\Http\UploadedFile;
@@ -11,6 +12,7 @@ class CreateUserUseCase
 {
     public function __construct(
         private readonly UserRepositoryInterface $users,
+        private readonly IdentityImageStorage $identityImages = new IdentityImageStorage,
     ) {}
 
     public function execute(CreateUserDTO $dto): UserEntity
@@ -26,7 +28,7 @@ class CreateUserUseCase
     private function storeImage(UploadedFile|string $image): string
     {
         if ($image instanceof UploadedFile) {
-            return $image->store('identity', config('filesystems.uploads_disk', 'public'));
+            return $this->identityImages->store($image);
         }
 
         return $image;

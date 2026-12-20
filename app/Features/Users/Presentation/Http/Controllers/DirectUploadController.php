@@ -47,6 +47,8 @@ class DirectUploadController extends Controller
             'phone_verification_token' => ['required', 'string', 'max:255'],
             'content_type' => ['required', 'string', Rule::in(array_keys(self::ALLOWED_MIME_TO_EXT))],
             'file_size' => ['required', 'integer', 'min:1', 'max:'.self::MAX_FILE_BYTES],
+        ], [
+            'file_size.max' => 'صورة الهوية كبيرة جداً، اختر صورة أصغر وحاول مجدداً.',
         ]);
 
         $phone = PhoneNumber::normalize($data['phone']);
@@ -73,6 +75,8 @@ class DirectUploadController extends Controller
         $data = $request->validate([
             'content_type' => ['required', 'string', Rule::in(array_keys(self::ALLOWED_MIME_TO_EXT))],
             'file_size' => ['required', 'integer', 'min:1', 'max:'.self::MAX_FILE_BYTES],
+        ], [
+            'file_size.max' => 'صورة الهوية كبيرة جداً، اختر صورة أصغر وحاول مجدداً.',
         ]);
 
         return $this->issuePresignedPut($data['content_type'], (int) $data['file_size']);
