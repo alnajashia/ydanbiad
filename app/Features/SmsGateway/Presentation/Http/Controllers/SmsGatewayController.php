@@ -524,14 +524,16 @@ class SmsGatewayController extends Controller
         return response()->json([
             'message' => 'حذف مدير النظام هذا الجهاز، ولا يمكنه الاتصال مجدداً.',
             'code' => 'device_deleted',
+            'status' => 'deleted',
         ], 403);
     }
 
     private function connectionBlockedResponse(): JsonResponse
     {
         return response()->json([
-            'message' => 'أوقف مدير النظام الاتصال بهذا التطبيق.',
+            'message' => 'أوقف مدير النظام الاتصال بهذا الجهاز تحديداً. لن يتصل هذا الجهاز ولن يرسل حتى يسمح له مدير النظام من إدارة الأجهزة.',
             'code' => 'connection_blocked',
+            'status' => 'blocked',
         ], 403);
     }
 

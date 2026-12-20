@@ -162,23 +162,24 @@ class SmsGatewayDevice extends Model
     }
 
     /**
-     * Settings this device must actually obey: the global master
-     * switches AND this device's own switches, with this device's
-     * SIM/poll/delay values.
+     * Settings this device must actually obey. Per-device control is
+     * authoritative: ONLY this device's own switches decide. The
+     * legacy global enabled/connection_blocked flags are retired
+     * (their admin UI was deleted) and are ignored here, so a stale
+     * global value can never stop an allowed device. The $global
+     * argument is kept only for call-site compatibility.
      *
      * @return array<string, mixed>
      */
-    public function effectiveSettings(SmsGatewaySetting $global): array
+    public function effectiveSettings(?SmsGatewaySetting $global = null): array
     {
         return [
-            // Sending requires BOTH switches on, no block, and an
-            // approved login — a pending device never sends.
-            'enabled' => $global->enabled
-                && $this->enabled
+            // Sending requires this device's switch on, no per-device
+            // block, and an approved login — a pending device never sends.
+            'enabled' => $this->enabled
                 && $this->isApproved()
-                && ! $global->connection_blocked
                 && ! $this->connection_blocked,
-            'connection_blocked' => $global->connection_blocked || $this->connection_blocked,
+            'connection_blocked' => $this->connection_blocked,
             'preferred_sim_slot' => $this->preferred_sim_slot,
             'lock_sim_selection' => $this->lock_sim_selection,
             'poll_interval_seconds' => $this->poll_interval_seconds,

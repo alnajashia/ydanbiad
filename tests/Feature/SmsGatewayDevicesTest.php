@@ -170,7 +170,7 @@ test('blocked device gets 403 connection_blocked and no heartbeat update', funct
     expect($device->refresh()->last_heartbeat_at->lt(now()->subMinutes(30)))->toBeTrue();
 });
 
-test('global connection block refuses login and registration with connection_blocked', function () {
+test('legacy global connection block is retired and never refuses an allowed device login', function () {
     $admin = User::factory()->admin()->create();
     Sanctum::actingAs($admin);
     $this->postJson('/api/admin/sms-gateway/devices', [
@@ -187,10 +187,11 @@ test('global connection block refuses login and registration with connection_blo
             'username' => 'sender1',
             'password' => 'device-password',
             'device_uuid' => $uuid,
-        ])->assertForbidden()
-        ->assertJsonPath('code', 'connection_blocked');
+        ])->assertOk()
+        ->assertJsonPath('status', 'approved')
+        ->assertJsonPath('settings.connection_blocked', false);
 
-    expect(SmsGatewayDevice::query()->first()->device_uuid)->toBeNull();
+    expect(SmsGatewayDevice::query()->first()->device_uuid)->toBe($uuid);
 });
 
 test('deleted device cannot log in, register or poll', function () {
@@ -279,7 +280,7 @@ test('report by the wrong device is rejected and by the owner succeeds', functio
     expect($message->refresh()->sim_slot_used)->toBe(2);
 });
 
-test('disabled device and disabled global both stop claiming via effective settings', function () {
+test('disabled device stops claiming while retired disabled global does not', function () {
     $uuid = '66666666-6666-4666-8666-666666666666';
     [, $device, $token] = smsBoundDevice($this, $uuid, 'sender1');
     $message = smsQueuedMessage();
@@ -297,10 +298,12 @@ test('disabled device and disabled global both stop claiming via effective setti
     $device->update(['enabled' => true]);
     SmsGatewaySetting::current()->update(['enabled' => false]);
 
+    // Per-device control is authoritative: the retired global
+    // switch must not stop this allowed device.
     $this->withHeaders(smsDeviceHeaders($uuid, $token))
         ->getJson('/api/sms-gateway/config')
         ->assertOk()
-        ->assertJsonPath('settings.enabled', false);
+        ->assertJsonPath('settings.enabled', true);
 });
 
 test('admin can list update and delete device accounts with counts', function () {

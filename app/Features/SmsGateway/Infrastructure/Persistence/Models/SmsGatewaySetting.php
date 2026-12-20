@@ -71,8 +71,11 @@ class SmsGatewaySetting extends Model
     public function toGatewayPayload(): array
     {
         return [
-            'enabled' => $this->enabled,
-            'connection_blocked' => $this->connection_blocked,
+            // Legacy global switches are retired: control is per
+            // device, so these always report the permissive value
+            // regardless of any stale stored flag.
+            'enabled' => true,
+            'connection_blocked' => false,
             'preferred_sim_slot' => $this->preferred_sim_slot,
             'lock_sim_selection' => $this->lock_sim_selection,
             'poll_interval_seconds' => $this->poll_interval_seconds,

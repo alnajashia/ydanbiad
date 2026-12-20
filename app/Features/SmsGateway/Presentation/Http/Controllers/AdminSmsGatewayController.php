@@ -57,14 +57,16 @@ class AdminSmsGatewayController extends Controller
             ->where('sent_at', '>=', now()->startOfDay())
             ->count();
 
-        $online = ! $setting->connection_blocked
-            && $setting->last_heartbeat_at !== null
-            && $setting->last_heartbeat_at->gt(now()->subSeconds(max(45, $setting->poll_interval_seconds * 4)));
+        // Online = at least one sender device is connected right now.
+        // The legacy global connection_blocked flag is retired and
+        // must not make the panel (or any device) look stopped.
+        $online = SmsGatewayDevice::query()->get()
+            ->contains(fn (SmsGatewayDevice $device): bool => $device->isConnected());
 
         return response()->json([
             'settings' => [
-                'enabled' => $setting->enabled,
-                'connection_blocked' => $setting->connection_blocked,
+                'enabled' => true,
+                'connection_blocked' => false,
                 'preferred_sim_slot' => $setting->preferred_sim_slot,
                 'lock_sim_selection' => $setting->lock_sim_selection,
                 'poll_interval_seconds' => $setting->poll_interval_seconds,
@@ -103,9 +105,8 @@ class AdminSmsGatewayController extends Controller
             ->latest('updated_at')
             ->latest('id')
             ->first(['id', 'status', 'updated_at']);
-        $online = ! $setting->connection_blocked
-            && $setting->last_heartbeat_at !== null
-            && $setting->last_heartbeat_at->gt(now()->subSeconds(max(45, $setting->poll_interval_seconds * 4)));
+        $online = SmsGatewayDevice::query()->get()
+            ->contains(fn (SmsGatewayDevice $device): bool => $device->isConnected());
 
         // Every device row (including deleted tombstones) feeds the
         // fingerprint, so a device registering, heartbeating, being
@@ -153,7 +154,6 @@ class AdminSmsGatewayController extends Controller
             ->all();
 
         $revisionParts = [
-            $setting->connection_blocked ? 'blocked' : 'allowed',
             $setting->updated_at?->toIso8601String(),
             $setting->last_heartbeat_at?->toIso8601String(),
             $online ? 'online' : 'offline',
@@ -201,6 +201,12 @@ class AdminSmsGatewayController extends Controller
         if ($willLock && $nextSlot === null) {
             $data['preferred_sim_slot'] = 1;
         }
+
+        // Global enabled/connection_blocked are retired: control is
+        // per device account only. Accept the fields for old clients
+        // but never store or apply them, so nothing can re-arm a
+        // global stop that no screen can lift.
+        unset($data['enabled'], $data['connection_blocked']);
 
         $setting->update($data);
 
@@ -454,7 +460,7 @@ class AdminSmsGatewayController extends Controller
 
         $device = SmsGatewayDevice::query()->findOrFail($id);
 
-        if (SmsGatewaySetting::current()->connection_blocked || $device->connection_blocked) {
+        if ($device->connection_blocked) {
             return response()->json([
                 'message' => 'الاتصال بهذا الجهاز موقوف من مدير النظام، فعّله أولاً ثم أرسل الرسالة التجريبية.',
             ], 409);
@@ -540,12 +546,6 @@ class AdminSmsGatewayController extends Controller
             'phone' => ['required', 'string', new PhoneNumberRule],
             'body' => ['nullable', 'string', 'max:320'],
         ]);
-
-        if (SmsGatewaySetting::current()->connection_blocked) {
-            return response()->json([
-                'message' => 'الاتصال بالتطبيق موقوف من مدير النظام، فعّله أولاً ثم أرسل الرسالة التجريبية.',
-            ], 409);
-        }
 
         $phone = PhoneNumber::normalize($data['phone']);
         $body = trim((string) ($data['body'] ?? ''));
