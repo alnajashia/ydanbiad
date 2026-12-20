@@ -3,7 +3,6 @@
 namespace App\Features\Users\Application\Services;
 
 use Illuminate\Http\UploadedFile;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -41,8 +40,6 @@ class IdentityImageStorage
             }
         }
 
-        throw ValidationException::withMessages([
-            'identity_front_image' => ['تعذر حفظ صورة الهوية، تحقق من الصورة وحاول مجدداً.'],
-        ]);
+        AuthError::throwKnown('identity_front_image', 'identity_image_upload_failed', 'auth.identity_image_upload_failed');
     }
 }

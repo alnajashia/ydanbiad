@@ -6,6 +6,7 @@ use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Audit\Infrastructure\Persistence\Models\ActivityLog;
 use App\Features\Users\Application\DTOs\LoginDTO;
 use App\Features\Users\Application\Services\AuthRateLimiter;
+use App\Features\Users\Application\Services\AuthError;
 use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
@@ -51,9 +52,7 @@ class LoginUserUseCase
             );
             $this->logFailedAttempt($dto->phone->value, 'invalid_credentials');
 
-            throw ValidationException::withMessages([
-                'phone' => [__('auth.invalid_credentials')],
-            ]);
+            AuthError::throwKnown('phone', 'invalid_credentials', 'auth.invalid_credentials');
         }
 
         if (! $user->canAuthenticate()) {
@@ -61,11 +60,11 @@ class LoginUserUseCase
 
             // Credentials were correct, so it is safe to say WHY the
             // account cannot log in: suspended vs awaiting activation.
-            throw ValidationException::withMessages([
-                'phone' => [__($user->isSuspended()
-                    ? 'auth.account_suspended'
-                    : 'auth.account_pending_activation')],
-            ]);
+            AuthError::throwKnown(
+                'phone',
+                $user->isSuspended() ? 'account_suspended' : 'account_pending_activation',
+                $user->isSuspended() ? 'auth.account_suspended' : 'auth.account_pending_activation',
+            );
         }
 
         // Correct credentials clear this phone's failure bucket.

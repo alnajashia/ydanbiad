@@ -86,7 +86,7 @@ test('an already registered phone gets a clear Arabic message and no SMS row', f
         'phone' => '777123456',
     ])->assertUnprocessable()
         ->assertJsonPath('code', 'phone_already_registered')
-        ->assertJsonPath('message', 'هذا الرقم مسجّل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.');
+        ->assertJsonPath('message', 'رقم الهاتف مسجل مسبقاً في النظام، لا يمكنك إنشاء حساب جديد به. سجّل الدخول أو استخدم رقماً آخر.');
 
     expect(SmsMessage::query()->count())->toBe(0)
         ->and(PhoneVerification::query()->count())->toBe(0);
@@ -181,4 +181,56 @@ test('registration rejects a district that belongs to another city', function ()
         'city_id' => $sanaa->id,
         'district_id' => $taizDistrict->id,
     ]))->assertUnprocessable()->assertJsonValidationErrors('district_id');
+});
+
+test('a phone stored in international form is still recognised as registered', function () {
+    User::factory()->create(['phone' => '+967777123456']);
+
+    $this->postJson('/api/auth/phone/send-code', [
+        'phone' => '777123456',
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'phone_already_registered');
+
+    expect(SmsMessage::query()->count())->toBe(0);
+});
+
+test('verifying a code for an already registered phone gives the duplicate reason', function () {
+    User::factory()->create(['phone' => '777123456']);
+    phoneVerificationRow('777123456');
+
+    $this->postJson('/api/auth/phone/verify', [
+        'phone' => '777123456',
+        'code' => '123456',
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'phone_already_registered')
+        ->assertJsonPath('message', 'رقم الهاتف مسجل مسبقاً في النظام، لا يمكنك إنشاء حساب جديد به. سجّل الدخول أو استخدم رقماً آخر.');
+});
+
+test('wrong, expired and locked codes each carry their own Arabic reason and code', function () {
+    phoneVerificationRow('777123456');
+
+    $this->postJson('/api/auth/phone/verify', [
+        'phone' => '777123456',
+        'code' => '000000',
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'phone_code_wrong')
+        ->assertJsonPath('message', 'رمز التحقق غير صحيح، تحقق من الرمز المدخل وحاول مجدداً.');
+
+    phoneVerificationRow('777999888', ['expires_at' => now()->subMinute()]);
+
+    $this->postJson('/api/auth/phone/verify', [
+        'phone' => '777999888',
+        'code' => '123456',
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'phone_code_expired')
+        ->assertJsonPath('message', 'انتهت صلاحية رمز التحقق، اطلب رمزاً جديداً ثم أدخله.');
+
+    phoneVerificationRow('777555444', ['attempts' => 5]);
+
+    $this->postJson('/api/auth/phone/verify', [
+        'phone' => '777555444',
+        'code' => '123456',
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'phone_code_locked')
+        ->assertJsonPath('message', 'تجاوزت عدد محاولات إدخال الرمز المسموح، اطلب رمزاً جديداً ثم حاول مجدداً.');
 });

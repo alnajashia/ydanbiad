@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Presentation\Http\Controllers;
 
+use App\Features\Users\Application\Services\AuthError;
 use App\Features\Users\Application\Services\RegistrationRateLimiter;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
@@ -12,7 +13,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Direct-to-Cloudflare-R2 presigned PUT upload endpoints.
@@ -64,9 +64,7 @@ class DirectUploadController extends Controller
             && Hash::check($data['phone_verification_token'], (string) $record->verification_token_hash);
 
         if (! $valid) {
-            throw ValidationException::withMessages([
-                'phone_verification_token' => ['The phone number has not been verified.'],
-            ]);
+            AuthError::throwKnown('phone_verification_token', 'phone_not_verified', 'auth.phone_not_verified');
         }
 
         // Same fair per-phone limit as registration itself; the old

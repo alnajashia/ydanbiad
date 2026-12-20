@@ -64,8 +64,11 @@ class RegisterRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.unique' => 'رقم الهاتف مسجل مسبقاً لحساب آخر.',
-            'identity_number.unique' => 'رقم الهوية مسجل مسبقاً لحساب آخر.',
+            'phone.unique' => 'رقم الهاتف مسجل مسبقاً في النظام، لا يمكنك إنشاء حساب جديد به. سجّل الدخول أو استخدم رقماً آخر.',
+            'identity_number.unique' => 'رقم الهوية مسجل مسبقاً في النظام، لا يمكنك إنشاء حساب جديد به. تحقق من الرقم أو سجّل الدخول.',
+            'password.min' => 'كلمة المرور قصيرة، يجب أن تكون 8 أحرف على الأقل.',
+            'password.confirmed' => 'كلمتا المرور غير متطابقتين، أعد إدخالهما بنفس الشكل.',
+            'identity_expiry_date.date' => 'تحقق من تاريخ انتهاء الهوية المدخل.',
         ];
     }
 }
