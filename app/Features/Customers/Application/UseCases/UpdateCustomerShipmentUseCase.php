@@ -37,7 +37,7 @@ class UpdateCustomerShipmentUseCase
     {
         if ($shipment->status !== ShipmentStatus::AwaitingPickup) {
             throw ValidationException::withMessages([
-                'shipment' => ['This shipment can no longer be edited; it has already been collected.'],
+                'shipment' => [__('errors.shipment_cannot_edit_collected')],
             ]);
         }
 

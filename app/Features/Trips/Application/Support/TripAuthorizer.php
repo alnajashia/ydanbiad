@@ -27,7 +27,7 @@ class TripAuthorizer
         }
 
         if (! $this->isEmployeeOfBranch($actor, $branchId)) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 
@@ -38,7 +38,7 @@ class TripAuthorizer
         }
 
         if (! $this->isEmployeeOfBranch($actor, $branchId)) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 
@@ -62,7 +62,7 @@ class TripAuthorizer
             return;
         }
 
-        abort(403, 'This action is unauthorized.');
+        abort(403, __('errors.unauthorized'));
     }
 
     /**
@@ -74,7 +74,7 @@ class TripAuthorizer
     public function authorizeDriverHandover(User $actor, Trip $trip): void
     {
         if (! $this->isStaffOfBranch($actor, $trip->source_branch_id, [UserRole::Employee, UserRole::WarehouseKeeper])) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 

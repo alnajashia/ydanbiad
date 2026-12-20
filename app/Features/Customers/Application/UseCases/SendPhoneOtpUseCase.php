@@ -22,7 +22,7 @@ class SendPhoneOtpUseCase
 
         if ($userPhone === null || $userPhone === '') {
             throw ValidationException::withMessages([
-                'phone' => ['This user has no phone number.'],
+                'phone' => [__('errors.user_has_no_phone')],
             ]);
         }
 

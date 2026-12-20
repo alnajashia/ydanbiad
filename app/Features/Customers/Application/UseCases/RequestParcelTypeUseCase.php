@@ -15,7 +15,7 @@ class RequestParcelTypeUseCase
         $customer = Customer::query()->where('user_id', $actor->id)->first();
 
         if ($customer === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $pendingExists = ParcelTypeRequest::query()
@@ -26,7 +26,7 @@ class RequestParcelTypeUseCase
 
         if ($pendingExists) {
             throw ValidationException::withMessages([
-                'requested_name' => ['You already have a pending request for this parcel type.'],
+                'requested_name' => [__('errors.parcel_type_request_pending')],
             ]);
         }
 

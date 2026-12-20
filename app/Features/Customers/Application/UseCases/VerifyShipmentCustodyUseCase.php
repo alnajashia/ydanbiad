@@ -59,7 +59,7 @@ class VerifyShipmentCustodyUseCase
 
         if ($employeeBranchId === null
             || ($expectedBranchId !== null && $employeeBranchId !== $expectedBranchId)) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $isDropoff = $shipment->pickup_method === PickupMethod::BranchDropoff;
@@ -77,7 +77,7 @@ class VerifyShipmentCustodyUseCase
 
         if ($verification === null || $verification->expires_at->isPast()) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
+                'code' => [__('errors.code_invalid_or_expired')],
             ]);
         }
 
@@ -85,7 +85,7 @@ class VerifyShipmentCustodyUseCase
             $locked = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
             if ($locked->status === ShipmentStatus::AtSourceBranch || $locked->status->isTerminal()) {
                 throw ValidationException::withMessages([
-                    'shipment' => ['This shipment has already been handed over or closed.'],
+                    'shipment' => [__('errors.shipment_already_handed_or_closed')],
                 ]);
             }
 
@@ -158,7 +158,7 @@ class VerifyShipmentCustodyUseCase
 
         if ($verification === null || $verification->expires_at->isPast()) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
+                'code' => [__('errors.code_invalid_or_expired')],
             ]);
         }
 
@@ -203,7 +203,7 @@ class VerifyShipmentCustodyUseCase
         };
 
         if (! $authorized) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 

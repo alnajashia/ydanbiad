@@ -20,7 +20,7 @@ class TripAssignmentValidator
 
         if ($driver === null || $driver->role !== UserRole::Driver) {
             throw ValidationException::withMessages([
-                'driver_user_id' => ['The assigned user must hold the driver role.'],
+                'driver_user_id' => [__('errors.assigned_user_must_be_driver')],
             ]);
         }
 
@@ -32,13 +32,13 @@ class TripAssignmentValidator
 
         if ($vehicle === null) {
             throw ValidationException::withMessages([
-                'vehicle_id' => ['The selected vehicle is invalid.'],
+                'vehicle_id' => [__('errors.vehicle_invalid')],
             ]);
         }
 
         if ($vehicle->user_id !== $driverUserId) {
             throw ValidationException::withMessages([
-                'vehicle_id' => ['The selected vehicle does not belong to the assigned driver.'],
+                'vehicle_id' => [__('errors.vehicle_not_driver')],
             ]);
         }
     }

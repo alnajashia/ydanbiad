@@ -38,19 +38,19 @@ class VerifyTripDriverHandoverUseCase
 
         if ($trip->status !== TripStatus::InProgress) {
             throw ValidationException::withMessages([
-                'status' => ['Only a departed trip can be handed over to the driver.'],
+                'status' => [__('errors.trip_handover_departed_only')],
             ]);
         }
 
         if ($trip->otp_handed_over_at !== null) {
             throw ValidationException::withMessages([
-                'code' => ['This trip was already handed over to the driver.'],
+                'code' => [__('errors.trip_already_handed_over')],
             ]);
         }
 
         if ($trip->otp_code === null || ! Hash::check($code, $trip->otp_code)) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
+                'code' => [__('errors.code_invalid_or_expired')],
             ]);
         }
 

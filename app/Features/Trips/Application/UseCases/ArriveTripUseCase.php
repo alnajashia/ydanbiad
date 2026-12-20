@@ -40,13 +40,13 @@ class ArriveTripUseCase
 
         if ($trip->status !== TripStatus::InProgress) {
             throw ValidationException::withMessages([
-                'status' => ['Only an in-progress trip can arrive.'],
+                'status' => [__('errors.trip_arrive_in_progress_only')],
             ]);
         }
 
         if ($trip->otp_code === null || ! Hash::check($code, $trip->otp_code)) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
+                'code' => [__('errors.code_invalid_or_expired')],
             ]);
         }
 

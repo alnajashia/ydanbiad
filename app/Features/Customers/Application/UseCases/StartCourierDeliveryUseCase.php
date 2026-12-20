@@ -33,7 +33,7 @@ class StartCourierDeliveryUseCase
 
         if ($shipment->status !== ShipmentStatus::AtDestinationBranch) {
             throw ValidationException::withMessages([
-                'status' => ['This shipment is not awaiting delivery.'],
+                'status' => [__('errors.shipment_not_awaiting_delivery')],
             ]);
         }
 

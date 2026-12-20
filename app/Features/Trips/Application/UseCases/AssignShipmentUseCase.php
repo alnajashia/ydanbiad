@@ -38,7 +38,7 @@ class AssignShipmentUseCase
 
         if ($trip->status !== TripStatus::Scheduled) {
             throw ValidationException::withMessages([
-                'trip' => ['Shipments can only be assigned to a scheduled trip.'],
+                'trip' => [__('errors.trip_assign_scheduled_only')],
             ]);
         }
 
@@ -50,19 +50,19 @@ class AssignShipmentUseCase
 
         if ($shipment->trip_id !== null) {
             throw ValidationException::withMessages([
-                'shipment_id' => ['The shipment is already assigned to a trip.'],
+                'shipment_id' => [__('errors.shipment_already_assigned_trip')],
             ]);
         }
 
         if ($shipment->sender_branch_id !== $trip->source_branch_id) {
             throw ValidationException::withMessages([
-                'shipment_id' => ['The shipment is not at the trip source branch.'],
+                'shipment_id' => [__('errors.shipment_not_at_source_branch')],
             ]);
         }
 
         if ($shipment->status !== ShipmentStatus::AtSourceBranch) {
             throw ValidationException::withMessages([
-                'shipment_id' => ['The shipment is not in a shippable status for trip assignment.'],
+                'shipment_id' => [__('errors.shipment_not_shippable_status')],
             ]);
         }
 

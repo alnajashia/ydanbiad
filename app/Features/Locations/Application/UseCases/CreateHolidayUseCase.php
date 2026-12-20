@@ -30,7 +30,7 @@ class CreateHolidayUseCase
 
         if ($duplicate) {
             throw ValidationException::withMessages([
-                'date' => ['A holiday already exists on this date.'],
+                'date' => [__('errors.holiday_already_exists')],
             ]);
         }
 

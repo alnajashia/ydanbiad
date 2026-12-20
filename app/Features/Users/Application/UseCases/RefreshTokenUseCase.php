@@ -23,7 +23,7 @@ class RefreshTokenUseCase
 
         if ($result === null) {
             throw ValidationException::withMessages([
-                'refresh_token' => ['The provided refresh token is invalid.'],
+                'refresh_token' => [__('errors.refresh_token_invalid')],
             ]);
         }
 

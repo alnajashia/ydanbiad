@@ -50,7 +50,7 @@ class EmployeeController extends Controller
     public function storeWithAccount(StoreAdminEmployeeWithAccountRequest $request): JsonResponse
     {
         if ($request->user()->role !== UserRole::Admin) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $result = $this->createWithAccount->execute($request->user(), $request->validated(), allowManagerJob: true);

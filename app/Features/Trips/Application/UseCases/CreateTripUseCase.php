@@ -89,7 +89,7 @@ class CreateTripUseCase
             : null;
 
         if ($employee === null || $employee->branchId !== $sourceBranchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $employee->id;

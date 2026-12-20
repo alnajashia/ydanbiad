@@ -31,13 +31,13 @@ class CancelShipmentUseCase
 
             if ($senderScope && $locked->status !== ShipmentStatus::AwaitingPickup) {
                 throw ValidationException::withMessages([
-                    'shipment' => ['This shipment can no longer be cancelled; it has already been collected.'],
+                    'shipment' => [__('errors.shipment_cannot_cancel_collected')],
                 ]);
             }
 
             if ($locked->status->isTerminal()) {
                 throw ValidationException::withMessages([
-                    'status' => ['This shipment is already closed and cannot be cancelled.'],
+                    'status' => [__('errors.shipment_already_closed_cancel')],
                 ]);
             }
 

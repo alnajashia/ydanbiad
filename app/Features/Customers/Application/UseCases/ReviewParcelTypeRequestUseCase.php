@@ -45,7 +45,7 @@ class ReviewParcelTypeRequestUseCase
 
         if ($request->status !== ParcelTypeRequestStatus::Pending) {
             throw ValidationException::withMessages([
-                'status' => ['This request has already been reviewed.'],
+                'status' => [__('errors.request_already_reviewed')],
             ]);
         }
 

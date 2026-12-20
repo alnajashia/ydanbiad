@@ -15,7 +15,7 @@ class DeleteBranchUseCase
     {
         if ($this->branches->countEmployees($branchId) > 0 || $this->branches->countShipments($branchId) > 0) {
             throw ValidationException::withMessages([
-                'branch' => ['Cannot delete a branch that still has employees or shipments.'],
+                'branch' => [__('errors.branch_has_employees_or_shipments')],
             ]);
         }
 

@@ -39,7 +39,7 @@ class ListBranchPickupTrackingUseCase
         $employee = $this->employees->findByUserId($actor->id);
 
         if ($employee === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $query

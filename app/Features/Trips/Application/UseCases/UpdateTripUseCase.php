@@ -32,7 +32,7 @@ class UpdateTripUseCase
 
         if ($trip->status !== TripStatus::Scheduled) {
             throw ValidationException::withMessages([
-                'status' => ['Only a scheduled trip can be updated.'],
+                'status' => [__('errors.trip_update_scheduled_only')],
             ]);
         }
 
@@ -41,7 +41,7 @@ class UpdateTripUseCase
 
         if ($sourceBranchId === $destinationBranchId) {
             throw ValidationException::withMessages([
-                'destination_branch_id' => ['The destination branch must differ from the source branch.'],
+                'destination_branch_id' => [__('errors.trip_same_branch')],
             ]);
         }
 

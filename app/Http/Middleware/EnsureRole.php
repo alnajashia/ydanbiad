@@ -20,7 +20,7 @@ class EnsureRole
         $user = $request->user();
 
         if ($user === null || ! in_array($user->role?->value, $roles, true)) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $next($request);

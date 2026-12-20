@@ -92,7 +92,7 @@ class EmployeeService
         $ownBranchId = $this->authorizer->ownBranchId($actor);
 
         if ($ownBranchId !== null && $dto->branchId !== null && $dto->branchId !== $ownBranchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $this->updateEmployee->execute($employeeId, $dto);

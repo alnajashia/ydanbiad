@@ -15,7 +15,7 @@ class DeleteCityUseCase
     {
         if ($this->cities->countDistricts($cityId) > 0 || $this->cities->countBranches($cityId) > 0) {
             throw ValidationException::withMessages([
-                'city' => ['Cannot delete a city that still has districts or branches.'],
+                'city' => [__('errors.city_has_districts_or_branches')],
             ]);
         }
 

@@ -35,18 +35,18 @@ class TransferShipmentToWarehouseUseCase
         $employee = $this->employees->findByUserId($actor->id);
 
         if ($employee === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $holdingBranchId = $shipment->sender_branch_id ?? $shipment->receiver_branch_id;
 
         if ($holdingBranchId !== null && $employee->branchId !== $holdingBranchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         if ($shipment->status !== ShipmentStatus::AtSourceBranch) {
             throw ValidationException::withMessages([
-                'shipment' => ['Only a shipment held at the branch can be transferred to the warehouse.'],
+                'shipment' => [__('errors.warehouse_transfer_branch_only')],
             ]);
         }
 
@@ -57,7 +57,7 @@ class TransferShipmentToWarehouseUseCase
 
         if ($pendingExists) {
             throw ValidationException::withMessages([
-                'shipment' => ['This shipment already has a pending warehouse transfer.'],
+                'shipment' => [__('errors.warehouse_transfer_already_pending')],
             ]);
         }
 

@@ -35,7 +35,7 @@ class BulkTransferShipmentsToWarehouseUseCase
     {
         if ($shipmentIds === []) {
             throw ValidationException::withMessages([
-                'shipment_ids' => ['At least one shipment is required.'],
+                'shipment_ids' => [__('errors.at_least_one_shipment_required')],
             ]);
         }
 

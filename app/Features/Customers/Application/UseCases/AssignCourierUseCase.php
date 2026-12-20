@@ -46,7 +46,7 @@ class AssignCourierUseCase
 
         if ($courier === null || $courier->role !== UserRole::Courier) {
             throw ValidationException::withMessages([
-                'user_id' => ['The assigned user must be a courier.'],
+                'user_id' => [__('errors.assigned_user_must_be_courier')],
             ]);
         }
 
@@ -57,7 +57,7 @@ class AssignCourierUseCase
 
         if (! in_array($shipment->status, $eligibleStatuses, true)) {
             throw ValidationException::withMessages([
-                'shipment' => ["This shipment is not awaiting a {$kind->value} courier assignment."],
+                'shipment' => [__('errors.shipment_not_awaiting_courier', ['kind' => $kind->value])],
             ]);
         }
 
@@ -72,7 +72,7 @@ class AssignCourierUseCase
 
         if ($shipment->pickup_method === PickupMethod::BranchDropoff) {
             throw ValidationException::withMessages([
-                'shipment' => ['This shipment will be dropped off at a branch; no pickup courier is needed.'],
+                'shipment' => [__('errors.shipment_no_pickup_courier_needed')],
             ]);
         }
 
@@ -85,7 +85,7 @@ class AssignCourierUseCase
                 && $actor->role !== UserRole::Admin
                 && $locked->pickup_assigned_branch_id !== null
                 && $locked->pickup_assigned_branch_id !== $actorBranchId) {
-                abort(409, 'This shipment was already claimed by another branch.');
+                abort(409, __('errors.shipment_claimed_other_branch'));
             }
 
             $locked->update([
@@ -159,14 +159,14 @@ class AssignCourierUseCase
         }
 
         if (! in_array($actor->role, [UserRole::Employee, UserRole::BranchManager], true)) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $employee = $this->employees->findByUserId($actor->id);
         $branch = $employee !== null ? Branch::query()->find($employee->branchId) : null;
 
         if ($branch === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $allowed = match ($kind) {
@@ -179,7 +179,7 @@ class AssignCourierUseCase
         };
 
         if (! $allowed) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $branch->id;

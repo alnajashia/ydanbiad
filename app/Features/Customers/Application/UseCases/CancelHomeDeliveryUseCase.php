@@ -30,7 +30,7 @@ class CancelHomeDeliveryUseCase
         if ($shipment->status !== ShipmentStatus::AtDestinationBranch
             || $shipment->home_delivery_requested_at === null) {
             throw ValidationException::withMessages([
-                'shipment' => ['This shipment has no active home delivery request to cancel.'],
+                'shipment' => [__('errors.no_active_home_delivery')],
             ]);
         }
 

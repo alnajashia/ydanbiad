@@ -43,7 +43,7 @@ class RequestHomeDeliveryUseCase
         if ($shipment->status !== ShipmentStatus::AtDestinationBranch
             || $shipment->home_delivery_requested_at !== null) {
             throw ValidationException::withMessages([
-                'shipment' => ['Home delivery can only be requested once the shipment arrives at the destination branch.'],
+                'shipment' => [__('errors.home_delivery_destination_only')],
             ]);
         }
 
@@ -93,7 +93,7 @@ class RequestHomeDeliveryUseCase
 
         if ($address === null) {
             throw ValidationException::withMessages([
-                'address_id' => ['The selected address does not belong to this customer.'],
+                'address_id' => [__('errors.address_not_customer')],
             ]);
         }
 
@@ -122,7 +122,7 @@ class RequestHomeDeliveryUseCase
 
         if ($city === null || $district === null || $district->city_id !== $city->id) {
             throw ValidationException::withMessages([
-                'district_id' => ['The selected district does not belong to the selected city.'],
+                'district_id' => [__('errors.district_not_in_city')],
             ]);
         }
 

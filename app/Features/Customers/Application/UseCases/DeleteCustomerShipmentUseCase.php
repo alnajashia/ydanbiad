@@ -24,7 +24,7 @@ class DeleteCustomerShipmentUseCase
     {
         if ($shipment->status !== ShipmentStatus::AwaitingPickup) {
             throw ValidationException::withMessages([
-                'shipment' => ['This shipment can no longer be deleted; it has already been collected.'],
+                'shipment' => [__('errors.shipment_cannot_delete_collected')],
             ]);
         }
 
