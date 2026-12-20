@@ -26,8 +26,8 @@ test('production seeder resets the temporary admin password and role on re-run',
 
     User::query()->where('phone', '781628009')->update([
         'password' => Hash::make('changed-by-someone'),
-        'role' => UserRole::Customer,
-        'status' => UserStatus::Suspended,
+        'role' => 'customer',
+        'status' => 'suspended',
     ]);
 
     $this->seed(ProductionSeeder::class);
