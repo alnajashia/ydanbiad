@@ -4,7 +4,7 @@ namespace App\Features\Fleet\Domain\Repositories;
 
 use App\Features\Fleet\Domain\Entities\VehicleEntity;
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface VehicleRepositoryInterface
 {
@@ -23,9 +23,9 @@ interface VehicleRepositoryInterface
     public function findById(int $id): ?VehicleEntity;
 
     /**
-     * @return LengthAwarePaginator<int, VehicleEntity>
+     * @return PaginatedResult<int, VehicleEntity>
      */
-    public function paginate(int $perPage = 15, ?int $userId = null, ?VehicleStatus $status = null): LengthAwarePaginator;
+    public function paginate(int $perPage = 15, ?int $userId = null, ?VehicleStatus $status = null): PaginatedResult;
 
     /**
      * @return list<VehicleEntity>

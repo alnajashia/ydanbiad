@@ -4,7 +4,7 @@ namespace App\Features\Fleet\Application\UseCases;
 
 use App\Features\Fleet\Domain\Entities\DriverSummaryEntity;
 use App\Features\Fleet\Domain\Repositories\DriverRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class ListDriversUseCase
 {
@@ -13,9 +13,9 @@ class ListDriversUseCase
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, DriverSummaryEntity>
+     * @return PaginatedResult<int, DriverSummaryEntity>
      */
-    public function execute(int $perPage = 15): LengthAwarePaginator
+    public function execute(int $perPage = 15): PaginatedResult
     {
         return $this->drivers->paginateDrivers($perPage);
     }

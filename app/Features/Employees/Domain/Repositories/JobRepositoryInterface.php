@@ -3,7 +3,7 @@
 namespace App\Features\Employees\Domain\Repositories;
 
 use App\Features\Employees\Domain\Entities\JobEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface JobRepositoryInterface
 {
@@ -22,9 +22,9 @@ interface JobRepositoryInterface
     public function findById(int $id): ?JobEntity;
 
     /**
-     * @return LengthAwarePaginator<int, JobEntity>
+     * @return PaginatedResult<int, JobEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator;
+    public function paginate(int $perPage = 15): PaginatedResult;
 
     public function countEmployees(int $jobId): int;
 }

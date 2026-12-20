@@ -3,7 +3,7 @@
 namespace App\Features\Customers\Domain\Repositories;
 
 use App\Features\Customers\Domain\Entities\CustomerEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface CustomerRepositoryInterface
 {
@@ -26,7 +26,7 @@ interface CustomerRepositoryInterface
     public function findOrCreateForUser(int $userId): CustomerEntity;
 
     /**
-     * @return LengthAwarePaginator<int, CustomerEntity>
+     * @return PaginatedResult<int, CustomerEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator;
+    public function paginate(int $perPage = 15): PaginatedResult;
 }

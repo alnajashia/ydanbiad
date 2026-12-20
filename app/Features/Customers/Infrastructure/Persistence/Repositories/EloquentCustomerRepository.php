@@ -6,7 +6,7 @@ use App\Features\Customers\Domain\Entities\CustomerEntity;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Customers\Infrastructure\Persistence\Mappers\CustomerMapper;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentCustomerRepository implements CustomerRepositoryInterface
 {
@@ -73,9 +73,9 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, CustomerEntity>
+     * @return PaginatedResult<int, CustomerEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         $paginator = Customer::query()->with(self::RELATIONS)->latest()->paginate($perPage);
 
@@ -85,6 +85,11 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 }

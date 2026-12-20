@@ -7,7 +7,7 @@ use App\Features\Employees\Domain\Repositories\JobRepositoryInterface;
 use App\Features\Employees\Infrastructure\Persistence\Mappers\JobMapper;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentJobRepository implements JobRepositoryInterface
 {
@@ -52,9 +52,9 @@ class EloquentJobRepository implements JobRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, JobEntity>
+     * @return PaginatedResult<int, JobEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         $paginator = Job::query()->latest()->paginate($perPage);
 
@@ -64,7 +64,12 @@ class EloquentJobRepository implements JobRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 
     public function countEmployees(int $jobId): int

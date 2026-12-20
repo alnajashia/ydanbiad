@@ -3,7 +3,7 @@
 namespace App\Features\Employees\Domain\Repositories;
 
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface EmployeeRepositoryInterface
 {
@@ -24,9 +24,9 @@ interface EmployeeRepositoryInterface
     public function findByUserId(int $userId): ?EmployeeEntity;
 
     /**
-     * @return LengthAwarePaginator<int, EmployeeEntity>
+     * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function paginate(int $perPage = 15, ?int $branchId = null): LengthAwarePaginator;
+    public function paginate(int $perPage = 15, ?int $branchId = null): PaginatedResult;
 
     /**
      * @return list<EmployeeEntity>

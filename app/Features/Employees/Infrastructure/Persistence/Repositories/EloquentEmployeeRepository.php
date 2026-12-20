@@ -7,7 +7,7 @@ use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Employees\Infrastructure\Persistence\Mappers\EmployeeMapper;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentEmployeeRepository implements EmployeeRepositoryInterface
 {
@@ -69,9 +69,9 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, EmployeeEntity>
+     * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function paginate(int $perPage = 15, ?int $branchId = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $branchId = null): PaginatedResult
     {
         $query = Employee::query()->with(['job', 'user', 'branch'])->latest();
 
@@ -87,7 +87,12 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 
     /**

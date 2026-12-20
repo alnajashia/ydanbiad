@@ -11,7 +11,7 @@ use App\Features\Customers\Application\UseCases\ListCustomersUseCase;
 use App\Features\Customers\Application\UseCases\UpdateCustomerUseCase;
 use App\Features\Customers\Domain\Entities\CustomerEntity;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class CustomerService
 {
@@ -25,9 +25,9 @@ class CustomerService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, CustomerEntity>
+     * @return PaginatedResult<int, CustomerEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         return $this->listCustomers->execute($perPage);
     }

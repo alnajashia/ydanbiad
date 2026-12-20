@@ -4,7 +4,7 @@ namespace App\Features\Employees\Application\UseCases;
 
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class ListEmployeesUseCase
 {
@@ -13,9 +13,9 @@ class ListEmployeesUseCase
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, EmployeeEntity>
+     * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function execute(int $perPage = 15, ?int $branchId = null): LengthAwarePaginator
+    public function execute(int $perPage = 15, ?int $branchId = null): PaginatedResult
     {
         return $this->employees->paginate($perPage, $branchId);
     }

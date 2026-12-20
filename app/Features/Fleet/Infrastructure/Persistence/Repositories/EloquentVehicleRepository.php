@@ -7,7 +7,7 @@ use App\Features\Fleet\Domain\Enums\VehicleStatus;
 use App\Features\Fleet\Domain\Repositories\VehicleRepositoryInterface;
 use App\Features\Fleet\Infrastructure\Persistence\Mappers\VehicleMapper;
 use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentVehicleRepository implements VehicleRepositoryInterface
 {
@@ -52,9 +52,9 @@ class EloquentVehicleRepository implements VehicleRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, VehicleEntity>
+     * @return PaginatedResult<int, VehicleEntity>
      */
-    public function paginate(int $perPage = 15, ?int $userId = null, ?VehicleStatus $status = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $userId = null, ?VehicleStatus $status = null): PaginatedResult
     {
         $query = Vehicle::query()->latest();
 
@@ -74,7 +74,12 @@ class EloquentVehicleRepository implements VehicleRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 
     /**
