@@ -47,12 +47,14 @@ class AdminSmsGatewayController extends Controller
             ->where('sent_at', '>=', now()->startOfDay())
             ->count();
 
-        $online = $setting->last_heartbeat_at !== null
+        $online = ! $setting->connection_blocked
+            && $setting->last_heartbeat_at !== null
             && $setting->last_heartbeat_at->gt(now()->subSeconds(max(45, $setting->poll_interval_seconds * 4)));
 
         return response()->json([
             'settings' => [
                 'enabled' => $setting->enabled,
+                'connection_blocked' => $setting->connection_blocked,
                 'preferred_sim_slot' => $setting->preferred_sim_slot,
                 'lock_sim_selection' => $setting->lock_sim_selection,
                 'poll_interval_seconds' => $setting->poll_interval_seconds,
@@ -91,10 +93,12 @@ class AdminSmsGatewayController extends Controller
             ->latest('updated_at')
             ->latest('id')
             ->first(['id', 'status', 'updated_at']);
-        $online = $setting->last_heartbeat_at !== null
+        $online = ! $setting->connection_blocked
+            && $setting->last_heartbeat_at !== null
             && $setting->last_heartbeat_at->gt(now()->subSeconds(max(45, $setting->poll_interval_seconds * 4)));
 
         $revisionParts = [
+            $setting->connection_blocked ? 'blocked' : 'allowed',
             $setting->updated_at?->toIso8601String(),
             $setting->last_heartbeat_at?->toIso8601String(),
             $online ? 'online' : 'offline',
@@ -120,6 +124,7 @@ class AdminSmsGatewayController extends Controller
 
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
+            'connection_blocked' => ['sometimes', 'boolean'],
             'preferred_sim_slot' => ['sometimes', 'nullable', 'integer', Rule::in([1, 2])],
             'lock_sim_selection' => ['sometimes', 'boolean'],
             'poll_interval_seconds' => ['sometimes', 'integer', 'min:3', 'max:60'],
@@ -179,6 +184,12 @@ class AdminSmsGatewayController extends Controller
             'phone' => ['required', 'string', new PhoneNumberRule],
             'body' => ['nullable', 'string', 'max:320'],
         ]);
+
+        if (SmsGatewaySetting::current()->connection_blocked) {
+            return response()->json([
+                'message' => 'الاتصال بالتطبيق موقوف من مدير النظام، فعّله أولاً ثم أرسل الرسالة التجريبية.',
+            ], 409);
+        }
 
         $phone = PhoneNumber::normalize($data['phone']);
         $body = trim((string) ($data['body'] ?? ''));
