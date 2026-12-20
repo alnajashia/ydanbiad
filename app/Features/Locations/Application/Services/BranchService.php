@@ -11,7 +11,7 @@ use App\Features\Locations\Application\UseCases\GetBranchUseCase;
 use App\Features\Locations\Application\UseCases\ListBranchesUseCase;
 use App\Features\Locations\Application\UseCases\UpdateBranchUseCase;
 use App\Features\Locations\Domain\Entities\BranchEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class BranchService
 {
@@ -24,9 +24,9 @@ class BranchService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, BranchEntity>
+     * @return PaginatedResult<int, BranchEntity>
      */
-    public function paginate(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): PaginatedResult
     {
         return $this->listBranches->execute($perPage, $cityId, $status);
     }

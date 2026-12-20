@@ -14,6 +14,7 @@ use App\Features\Trips\Presentation\Http\Requests\VerifyTripOtpRequest;
 use App\Features\Trips\Presentation\Http\Resources\TripResource;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -34,19 +35,25 @@ class TripController extends Controller
         $branchId = $this->ownBranchId($request);
 
         if ($branchId !== null) {
-            return TripResource::collection($this->tripService->paginateForBranch(
-                $branchId,
-                $perPage,
-                TripStatus::tryFrom((string) $request->input('status')),
+            return TripResource::collection(PaginatorAdapter::toLengthAwarePaginator(
+                $this->tripService->paginateForBranch(
+                    $branchId,
+                    $perPage,
+                    TripStatus::tryFrom((string) $request->input('status')),
+                ),
+                $request,
             ));
         }
 
-        return TripResource::collection($this->tripService->paginate($perPage, [
-            'status' => TripStatus::tryFrom((string) $request->input('status')),
-            'source_branch_id' => $request->integer('source_branch_id') ?: null,
-            'destination_branch_id' => $request->integer('destination_branch_id') ?: null,
-            'driver_user_id' => $request->integer('driver_user_id') ?: null,
-        ]));
+        return TripResource::collection(PaginatorAdapter::toLengthAwarePaginator(
+            $this->tripService->paginate($perPage, [
+                'status' => TripStatus::tryFrom((string) $request->input('status')),
+                'source_branch_id' => $request->integer('source_branch_id') ?: null,
+                'destination_branch_id' => $request->integer('destination_branch_id') ?: null,
+                'driver_user_id' => $request->integer('driver_user_id') ?: null,
+            ]),
+            $request,
+        ));
     }
 
     public function store(StoreTripRequest $request): JsonResponse

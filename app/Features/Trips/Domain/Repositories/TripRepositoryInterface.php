@@ -4,7 +4,7 @@ namespace App\Features\Trips\Domain\Repositories;
 
 use App\Features\Trips\Domain\Entities\TripEntity;
 use App\Features\Trips\Domain\Enums\TripStatus;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface TripRepositoryInterface
 {
@@ -32,21 +32,21 @@ interface TripRepositoryInterface
 
     /**
      * @param  array{status?: TripStatus|null, source_branch_id?: int|null, destination_branch_id?: int|null, driver_user_id?: int|null}  $filters
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginate(int $perPage = 15, array $filters = []): LengthAwarePaginator;
+    public function paginate(int $perPage = 15, array $filters = []): PaginatedResult;
 
     /**
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator;
+    public function paginateForDriver(int $driverUserId, int $perPage = 15, ?TripStatus $status = null): PaginatedResult;
 
     /**
      * Trips touching the branch (as source or destination), newest first.
      *
-     * @return LengthAwarePaginator<int, TripEntity>
+     * @return PaginatedResult<int, TripEntity>
      */
-    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): LengthAwarePaginator;
+    public function paginateForBranch(int $branchId, int $perPage = 15, ?TripStatus $status = null): PaginatedResult;
 
     public function tripNumberExists(string $tripNumber): bool;
 

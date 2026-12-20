@@ -7,7 +7,7 @@ use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -106,9 +106,9 @@ class EloquentUserRepository implements UserRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, UserEntity>
+     * @return PaginatedResult<int, UserEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         $paginator = User::query()->with('customer')->latest()->paginate($perPage);
 
@@ -116,7 +116,12 @@ class EloquentUserRepository implements UserRepositoryInterface
             $paginator->getCollection()->map(fn (User $model): UserEntity => UserMapper::toEntity($model)),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 
     /**

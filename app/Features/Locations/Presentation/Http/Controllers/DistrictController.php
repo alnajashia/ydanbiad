@@ -9,6 +9,7 @@ use App\Features\Locations\Presentation\Http\Requests\StoreDistrictRequest;
 use App\Features\Locations\Presentation\Http\Requests\UpdateDistrictRequest;
 use App\Features\Locations\Presentation\Http\Resources\DistrictResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -24,7 +25,7 @@ class DistrictController extends Controller
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $cityId = $request->integer('city_id') ?: null;
 
-        return DistrictResource::collection($this->districtService->paginate($perPage, $cityId));
+        return DistrictResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->districtService->paginate($perPage, $cityId), $request));
     }
 
     public function store(StoreDistrictRequest $request): JsonResponse

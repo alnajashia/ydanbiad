@@ -10,7 +10,7 @@ use App\Features\Employees\Application\UseCases\GetJobUseCase;
 use App\Features\Employees\Application\UseCases\ListJobsUseCase;
 use App\Features\Employees\Application\UseCases\UpdateJobUseCase;
 use App\Features\Employees\Domain\Entities\JobEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class JobService
 {
@@ -23,9 +23,9 @@ class JobService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, JobEntity>
+     * @return PaginatedResult<int, JobEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         return $this->listJobs->execute($perPage);
     }

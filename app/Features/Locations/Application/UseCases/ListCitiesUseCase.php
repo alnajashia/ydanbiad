@@ -4,7 +4,7 @@ namespace App\Features\Locations\Application\UseCases;
 
 use App\Features\Locations\Domain\Entities\CityEntity;
 use App\Features\Locations\Domain\Repositories\CityRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class ListCitiesUseCase
 {
@@ -13,9 +13,9 @@ class ListCitiesUseCase
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, CityEntity>
+     * @return PaginatedResult<int, CityEntity>
      */
-    public function execute(int $perPage = 15): LengthAwarePaginator
+    public function execute(int $perPage = 15): PaginatedResult
     {
         return $this->cities->paginate($perPage);
     }

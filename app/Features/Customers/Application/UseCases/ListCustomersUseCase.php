@@ -4,7 +4,7 @@ namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Customers\Domain\Entities\CustomerEntity;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class ListCustomersUseCase
 {
@@ -13,9 +13,9 @@ class ListCustomersUseCase
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, CustomerEntity>
+     * @return PaginatedResult<int, CustomerEntity>
      */
-    public function execute(int $perPage = 15): LengthAwarePaginator
+    public function execute(int $perPage = 15): PaginatedResult
     {
         return $this->customers->paginate($perPage);
     }

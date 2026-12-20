@@ -12,7 +12,7 @@ use App\Features\Employees\Application\UseCases\ListEmployeesUseCase;
 use App\Features\Employees\Application\UseCases\UpdateEmployeeUseCase;
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 /**
  * Staff management, branch-scoped: admins act on any branch, branch
@@ -32,9 +32,9 @@ class EmployeeService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, EmployeeEntity>
+     * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function paginate(User $actor, int $perPage = 15, ?int $branchId = null): LengthAwarePaginator
+    public function paginate(User $actor, int $perPage = 15, ?int $branchId = null): PaginatedResult
     {
         $ownBranchId = $this->authorizer->ownBranchId($actor);
 

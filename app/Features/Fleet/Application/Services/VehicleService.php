@@ -11,7 +11,7 @@ use App\Features\Fleet\Application\UseCases\ListVehiclesUseCase;
 use App\Features\Fleet\Application\UseCases\UpdateVehicleUseCase;
 use App\Features\Fleet\Domain\Entities\VehicleEntity;
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class VehicleService
 {
@@ -24,9 +24,9 @@ class VehicleService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, VehicleEntity>
+     * @return PaginatedResult<int, VehicleEntity>
      */
-    public function paginate(int $perPage = 15, ?int $userId = null, ?VehicleStatus $status = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $userId = null, ?VehicleStatus $status = null): PaginatedResult
     {
         return $this->listVehicles->execute($perPage, $userId, $status);
     }

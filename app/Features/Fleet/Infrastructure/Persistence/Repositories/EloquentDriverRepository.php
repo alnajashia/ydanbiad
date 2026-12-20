@@ -8,14 +8,14 @@ use App\Features\Fleet\Infrastructure\Persistence\Mappers\DriverSummaryMapper;
 use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentDriverRepository implements DriverRepositoryInterface
 {
     /**
-     * @return LengthAwarePaginator<int, DriverSummaryEntity>
+     * @return PaginatedResult<int, DriverSummaryEntity>
      */
-    public function paginateDrivers(int $perPage = 15): LengthAwarePaginator
+    public function paginateDrivers(int $perPage = 15): PaginatedResult
     {
         $paginator = User::query()
             ->where('role', UserRole::Driver->value)
@@ -37,6 +37,11 @@ class EloquentDriverRepository implements DriverRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 }

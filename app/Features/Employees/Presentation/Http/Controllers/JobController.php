@@ -9,6 +9,7 @@ use App\Features\Employees\Presentation\Http\Requests\StoreJobRequest;
 use App\Features\Employees\Presentation\Http\Requests\UpdateJobRequest;
 use App\Features\Employees\Presentation\Http\Resources\JobResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -23,7 +24,7 @@ class JobController extends Controller
     {
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
-        return JobResource::collection($this->jobService->paginate($perPage));
+        return JobResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->jobService->paginate($perPage), $request));
     }
 
     public function store(StoreJobRequest $request): JsonResponse

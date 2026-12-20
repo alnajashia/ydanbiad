@@ -12,6 +12,7 @@ use App\Features\Users\Presentation\Http\Requests\StoreUserRequest;
 use App\Features\Users\Presentation\Http\Requests\UpdateUserRequest;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -29,7 +30,7 @@ class UserController extends Controller
     {
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
-        return UserResource::collection($this->userService->paginate($perPage));
+        return UserResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->userService->paginate($perPage), $request));
     }
 
     public function store(StoreUserRequest $request): JsonResponse

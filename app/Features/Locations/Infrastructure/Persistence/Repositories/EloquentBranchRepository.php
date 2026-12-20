@@ -11,7 +11,7 @@ use App\Features\Locations\Domain\Entities\BranchEntity;
 use App\Features\Locations\Domain\Repositories\BranchRepositoryInterface;
 use App\Features\Locations\Infrastructure\Persistence\Mappers\BranchMapper;
 use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentBranchRepository implements BranchRepositoryInterface
 {
@@ -75,9 +75,9 @@ class EloquentBranchRepository implements BranchRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, BranchEntity>
+     * @return PaginatedResult<int, BranchEntity>
      */
-    public function paginate(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): PaginatedResult
     {
         $query = Branch::query()->latest();
 
@@ -97,7 +97,12 @@ class EloquentBranchRepository implements BranchRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 
     public function countEmployees(int $branchId): int

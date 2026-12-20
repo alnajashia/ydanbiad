@@ -4,7 +4,7 @@ namespace App\Features\Users\Domain\Repositories;
 
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface UserRepositoryInterface
 {
@@ -31,9 +31,9 @@ interface UserRepositoryInterface
     public function findByCredentials(PhoneNumber $phone, string $password): ?UserEntity;
 
     /**
-     * @return LengthAwarePaginator<int, UserEntity>
+     * @return PaginatedResult<int, UserEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator;
+    public function paginate(int $perPage = 15): PaginatedResult;
 
     /**
      * Issue a Sanctum access token for the user.

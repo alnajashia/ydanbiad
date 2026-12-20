@@ -55,7 +55,10 @@ test('departing a trip generates one OTP and notifies the driver with it', funct
     $otpCode = tripOtpDepart($trip, $driver);
 
     expect($otpCode)->toBeString()->toHaveLength(6);
-    expect(Trip::query()->findOrFail($trip['id'])->otp_code)->toBe($otpCode);
+    // DB-004: only a hash of the OTP is stored, never the plain code.
+    $storedOtp = Trip::query()->findOrFail($trip['id'])->otp_code;
+    expect($storedOtp)->not->toBe($otpCode)
+        ->and(\Illuminate\Support\Facades\Hash::check($otpCode, $storedOtp))->toBeTrue();
 
     // The driver now gets two notifications: one at creation ("لديك رحلة
     // توصيل جديدة") and one at depart carrying the OTP.

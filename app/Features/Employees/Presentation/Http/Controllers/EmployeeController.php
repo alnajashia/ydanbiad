@@ -14,6 +14,7 @@ use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -32,7 +33,7 @@ class EmployeeController extends Controller
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $branchId = $request->integer('branch_id') ?: null;
 
-        return EmployeeResource::collection($this->employeeService->paginate($request->user(), $perPage, $branchId));
+        return EmployeeResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->employeeService->paginate($request->user(), $perPage, $branchId), $request));
     }
 
     public function store(StoreEmployeeRequest $request): JsonResponse

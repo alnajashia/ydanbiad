@@ -9,6 +9,7 @@ use App\Features\Locations\Presentation\Http\Requests\StoreShippingPriceRequest;
 use App\Features\Locations\Presentation\Http\Requests\UpdateShippingPriceRequest;
 use App\Features\Locations\Presentation\Http\Resources\ShippingPriceResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -25,9 +26,10 @@ class ShippingPriceController extends Controller
         $sourceCityId = $request->integer('source_city_id') ?: null;
         $destinationCityId = $request->integer('destination_city_id') ?: null;
 
-        return ShippingPriceResource::collection(
+        return ShippingPriceResource::collection(PaginatorAdapter::toLengthAwarePaginator(
             $this->shippingPriceService->paginate($perPage, $sourceCityId, $destinationCityId),
-        );
+            $request,
+        ));
     }
 
     public function store(StoreShippingPriceRequest $request): JsonResponse

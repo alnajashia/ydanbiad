@@ -2,13 +2,12 @@
 
 namespace App\Features\Reports\Domain\Repositories;
 
-use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Reports\Application\DTOs\RevenueReportFilterDTO;
 use App\Features\Reports\Application\DTOs\ShipmentReportFilterDTO;
 use App\Features\Reports\Domain\Entities\BranchPerformanceEntity;
 use App\Features\Reports\Domain\Entities\DashboardSummaryEntity;
 use App\Features\Reports\Domain\Entities\RevenuePointEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface ReportRepositoryInterface
 {
@@ -22,11 +21,12 @@ interface ReportRepositoryInterface
     public function branchPerformance(): array;
 
     /**
-     * The shipments list reuses the Customers shipment representation, so
-     * the paginator carries shipment models; the summary aggregates the
-     * exact same filtered set.
+     * The shipments list reuses the Customers shipment representation in
+     * the Presentation layer; the Domain contract stays persistence-
+     * agnostic (items are opaque here, BE-001). The summary aggregates
+     * the exact same filtered set.
      *
-     * @return array{shipments: LengthAwarePaginator<int, Shipment>, summary: array{count: int, total_weight: float, total_price: float}}
+     * @return array{shipments: PaginatedResult<int, mixed>, summary: array{count: int, total_weight: float, total_price: float}}
      */
     public function shipmentsReport(ShipmentReportFilterDTO $filter): array;
 

@@ -2,10 +2,9 @@
 
 namespace App\Features\Reports\Application\UseCases;
 
-use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Reports\Application\DTOs\ShipmentReportFilterDTO;
 use App\Features\Reports\Domain\Repositories\ReportRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class GetShipmentsReportUseCase
 {
@@ -14,7 +13,7 @@ class GetShipmentsReportUseCase
     ) {}
 
     /**
-     * @return array{shipments: LengthAwarePaginator<int, Shipment>, summary: array{count: int, total_weight: float, total_price: float}}
+     * @return array{shipments: PaginatedResult<int, mixed>, summary: array{count: int, total_weight: float, total_price: float}}
      */
     public function execute(ShipmentReportFilterDTO $filter): array
     {

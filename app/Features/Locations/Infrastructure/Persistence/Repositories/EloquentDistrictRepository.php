@@ -6,7 +6,7 @@ use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Locations\Domain\Entities\DistrictEntity;
 use App\Features\Locations\Domain\Repositories\DistrictRepositoryInterface;
 use App\Features\Locations\Infrastructure\Persistence\Mappers\DistrictMapper;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentDistrictRepository implements DistrictRepositoryInterface
 {
@@ -51,9 +51,9 @@ class EloquentDistrictRepository implements DistrictRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, DistrictEntity>
+     * @return PaginatedResult<int, DistrictEntity>
      */
-    public function paginate(int $perPage = 15, ?int $cityId = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $cityId = null): PaginatedResult
     {
         // Stable order (grouped by city, then id). The previous
         // `latest()` ordered by `created_at DESC`; the seeder inserts
@@ -75,6 +75,11 @@ class EloquentDistrictRepository implements DistrictRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 }

@@ -162,8 +162,9 @@ test('an authenticated admin can manage users and customers', function () {
     $this->deleteJson("/api/customers/{$customer['id']}")->assertOk();
     $this->deleteJson("/api/users/{$created['id']}")->assertOk();
 
-    $this->assertDatabaseMissing('users', ['id' => $created['id']]);
-    $this->assertDatabaseMissing('customers', ['id' => $customer['id']]);
+    // DB-003: users/customers are soft-deleted, not hard-deleted.
+    $this->assertSoftDeleted('users', ['id' => $created['id']]);
+    $this->assertSoftDeleted('customers', ['id' => $customer['id']]);
 });
 
 test('a customer profile is unique per user', function () {

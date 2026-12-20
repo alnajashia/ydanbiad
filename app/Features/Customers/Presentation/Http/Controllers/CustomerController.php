@@ -12,6 +12,7 @@ use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -32,7 +33,7 @@ class CustomerController extends Controller
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
         if ($user->role === UserRole::Admin) {
-            return CustomerResource::collection($this->customerService->paginate($perPage));
+            return CustomerResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->customerService->paginate($perPage), $request));
         }
 
         // SEC-001: Scope employee access strictly to customers with shipments touching their branch.

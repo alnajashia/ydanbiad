@@ -20,7 +20,7 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 use Illuminate\Database\Eloquent\Builder;
 
 class EloquentReportRepository implements ReportRepositoryInterface
@@ -131,7 +131,7 @@ class EloquentReportRepository implements ReportRepositoryInterface
     }
 
     /**
-     * @return array{shipments: LengthAwarePaginator<int, Shipment>, summary: array{count: int, total_weight: float, total_price: float}}
+     * @return array{shipments: PaginatedResult<int, Shipment>, summary: array{count: int, total_weight: float, total_price: float}}
      */
     public function shipmentsReport(ShipmentReportFilterDTO $filter): array
     {
@@ -166,12 +166,19 @@ class EloquentReportRepository implements ReportRepositoryInterface
             ->selectRaw('COUNT(*) as aggregate_count, COALESCE(SUM(total_weight), 0) as aggregate_weight, COALESCE(SUM(total_price), 0) as aggregate_price')
             ->first();
 
+        $paginator = $query
+            ->with(['senderBranch', 'receiverBranch'])
+            ->withCount('parcels')
+            ->latest()
+            ->paginate($filter->perPage);
+
         return [
-            'shipments' => $query
-                ->with(['senderBranch', 'receiverBranch'])
-                ->withCount('parcels')
-                ->latest()
-                ->paginate($filter->perPage),
+            'shipments' => new PaginatedResult(
+                items: $paginator->items(),
+                total: $paginator->total(),
+                perPage: $paginator->perPage(),
+                currentPage: $paginator->currentPage(),
+            ),
             'summary' => [
                 'count' => (int) ($summary?->aggregate_count ?? 0),
                 'total_weight' => (float) ($summary?->aggregate_weight ?? 0),

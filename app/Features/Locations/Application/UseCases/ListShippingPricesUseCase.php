@@ -4,7 +4,7 @@ namespace App\Features\Locations\Application\UseCases;
 
 use App\Features\Locations\Domain\Entities\ShippingPriceEntity;
 use App\Features\Locations\Domain\Repositories\ShippingPriceRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class ListShippingPricesUseCase
 {
@@ -13,9 +13,9 @@ class ListShippingPricesUseCase
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, ShippingPriceEntity>
+     * @return PaginatedResult<int, ShippingPriceEntity>
      */
-    public function execute(int $perPage = 15, ?int $sourceCityId = null, ?int $destinationCityId = null): LengthAwarePaginator
+    public function execute(int $perPage = 15, ?int $sourceCityId = null, ?int $destinationCityId = null): PaginatedResult
     {
         return $this->shippingPrices->paginate($perPage, $sourceCityId, $destinationCityId);
     }

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'tracking_number',
@@ -57,7 +58,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Shipment extends Model
 {
-    use HasAuditColumns;
+    use HasAuditColumns, SoftDeletes;
 
     /**
      * Branch-staff shipment permissions
