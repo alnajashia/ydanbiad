@@ -116,6 +116,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Admin SMS Gateway controls (SIM 1/2 selection, lock override, logs, test SMS)
         Route::prefix('admin/sms-gateway')->group(function () {
             Route::get('/settings', [AdminSmsGatewayController::class, 'settings']);
+            Route::get('/live', [AdminSmsGatewayController::class, 'live']);
             Route::patch('/settings', [AdminSmsGatewayController::class, 'updateSettings']);
             Route::get('/messages', [AdminSmsGatewayController::class, 'messages']);
             Route::post('/test', [AdminSmsGatewayController::class, 'sendTest']);

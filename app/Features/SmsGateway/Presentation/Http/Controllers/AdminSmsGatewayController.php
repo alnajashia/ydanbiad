@@ -73,6 +73,47 @@ class AdminSmsGatewayController extends Controller
         ]);
     }
 
+    /**
+     * Lightweight revision probe for near-real-time admin updates.
+     * The web page polls this small response and reloads the full
+     * settings/log only when something actually changed.
+     */
+    public function live(Request $request): JsonResponse
+    {
+        $this->ensureAdmin($request);
+
+        $setting = SmsGatewaySetting::current();
+        $counts = SmsMessage::query()
+            ->select('status', DB::raw('COUNT(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
+        $latest = SmsMessage::query()
+            ->latest('updated_at')
+            ->latest('id')
+            ->first(['id', 'status', 'updated_at']);
+        $online = $setting->last_heartbeat_at !== null
+            && $setting->last_heartbeat_at->gt(now()->subSeconds(max(45, $setting->poll_interval_seconds * 4)));
+
+        $revisionParts = [
+            $setting->updated_at?->toIso8601String(),
+            $setting->last_heartbeat_at?->toIso8601String(),
+            $online ? 'online' : 'offline',
+            (int) ($counts['queued'] ?? 0),
+            (int) ($counts['sending'] ?? 0),
+            (int) ($counts['sent'] ?? 0),
+            (int) ($counts['failed'] ?? 0),
+            $latest?->id,
+            $latest?->status,
+            $latest?->updated_at?->toIso8601String(),
+        ];
+
+        return response()->json([
+            'revision' => hash('sha256', implode('|', array_map(fn ($part) => (string) $part, $revisionParts))),
+            'online' => $online,
+            'server_time' => now()->toIso8601String(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function updateSettings(Request $request): JsonResponse
     {
         $this->ensureAdmin($request);
