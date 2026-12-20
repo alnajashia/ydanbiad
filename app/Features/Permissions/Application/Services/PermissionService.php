@@ -145,25 +145,7 @@ class PermissionService
      */
     public function setJobOverrides(Job $job, array $overrides): void
     {
-        foreach ($overrides as $code => $granted) {
-            if (! PermissionCatalog::exists($code)) {
-                continue;
-            }
-
-            if ($granted === null) {
-                JobPermission::query()
-                    ->where('job_id', $job->id)
-                    ->where('permission_code', $code)
-                    ->delete();
-            } else {
-                JobPermission::query()->updateOrCreate(
-                    ['job_id' => $job->id, 'permission_code' => $code],
-                    ['granted' => $granted],
-                );
-            }
-        }
-
-        $this->bumpCacheVersion();
+        $this->writeOverrides('job_permissions', 'job_id', $job->id, $overrides);
     }
 
     /**
@@ -183,23 +165,51 @@ class PermissionService
      */
     public function setOverrides(User $user, array $overrides): void
     {
-        foreach ($overrides as $code => $granted) {
-            if (! PermissionCatalog::exists($code)) {
-                continue;
-            }
+        $this->writeOverrides('user_permissions', 'user_id', $user->id, $overrides);
+    }
 
-            if ($granted === null) {
-                UserPermission::query()
-                    ->where('user_id', $user->id)
-                    ->where('permission_code', $code)
-                    ->delete();
-            } else {
-                UserPermission::query()->updateOrCreate(
-                    ['user_id' => $user->id, 'permission_code' => $code],
-                    ['granted' => $granted],
-                );
+    /**
+     * Persist grant/deny overrides; null removes the override.
+     *
+     * Written with a table upsert on the composite primary key, not
+     * Eloquent updateOrCreate: these tables have no id column, and
+     * Eloquent's insert on PostgreSQL asks for RETURNING "id", which
+     * made every grant/deny save fail with a 500 in production while
+     * SQLite tests passed. The whole batch is one transaction so a
+     * failure never leaves half the permissions saved.
+     *
+     * @param  array<string, bool|null>  $overrides
+     */
+    private function writeOverrides(string $table, string $ownerColumn, int $ownerId, array $overrides): void
+    {
+        DB::transaction(function () use ($table, $ownerColumn, $ownerId, $overrides) {
+            $now = now();
+
+            foreach ($overrides as $code => $granted) {
+                if (! PermissionCatalog::exists($code)) {
+                    continue;
+                }
+
+                if ($granted === null) {
+                    DB::table($table)
+                        ->where($ownerColumn, $ownerId)
+                        ->where('permission_code', $code)
+                        ->delete();
+                } else {
+                    DB::table($table)->upsert(
+                        [[
+                            $ownerColumn => $ownerId,
+                            'permission_code' => $code,
+                            'granted' => $granted,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]],
+                        [$ownerColumn, 'permission_code'],
+                        ['granted', 'updated_at'],
+                    );
+                }
             }
-        }
+        });
 
         $this->bumpCacheVersion();
     }
