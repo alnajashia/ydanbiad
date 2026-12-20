@@ -3,6 +3,8 @@
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Permissions\Domain\PermissionCatalog;
+use App\Features\Permissions\Infrastructure\Persistence\Models\JobPermission;
+use App\Features\Permissions\Infrastructure\Persistence\Models\UserPermission;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -253,4 +255,51 @@ test('only admins manage job permissions', function () {
     $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", [
         'overrides' => ['prices.manage' => true],
     ])->assertForbidden();
+});
+
+test('saving the full catalog state like the web modal grants, denies and clears', function () {
+    // Regression: the web modal always sends every catalog code
+    // (true/false/null). On PostgreSQL this returned 500 because the
+    // composite-key tables have no id column for Eloquent to return.
+    $admin = User::factory()->admin()->create();
+    $employee = User::factory()->employee()->create();
+    $profile = Employee::factory()->create(['user_id' => $employee->id]);
+    $codes = array_keys(PermissionCatalog::all());
+
+    Sanctum::actingAs($admin);
+
+    // Grant everything (منح الكل), for the user and for the job.
+    $allGranted = array_fill_keys($codes, true);
+    $this->putJson("/api/admin/users/{$employee->id}/permissions", ['overrides' => $allGranted])
+        ->assertOk();
+    expect(DB::table('user_permissions')->where('user_id', $employee->id)->count())
+        ->toBe(count($codes));
+
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", ['overrides' => $allGranted])
+        ->assertOk();
+    expect(DB::table('job_permissions')->where('job_id', $profile->job_id)->count())
+        ->toBe(count($codes));
+
+    // Saving again with a deny updates the existing row, no duplicate.
+    $mixed = $allGranted;
+    $mixed['prices.manage'] = false;
+    $mixedResponse = $this->putJson("/api/admin/users/{$employee->id}/permissions", ['overrides' => $mixed])
+        ->assertOk();
+    expect($mixedResponse->json('overrides')['prices.manage'])->toBeFalse();
+    expect(DB::table('user_permissions')->where('user_id', $employee->id)->count())
+        ->toBe(count($codes));
+
+    // Clearing everything removes all override rows.
+    $allDefault = array_fill_keys($codes, null);
+    $this->putJson("/api/admin/users/{$employee->id}/permissions", ['overrides' => $allDefault])
+        ->assertOk()
+        ->assertJsonPath('overrides', []);
+    $this->putJson("/api/admin/jobs/{$profile->job_id}/permissions", ['overrides' => $allDefault])
+        ->assertOk()
+        ->assertJsonPath('overrides', []);
+});
+
+test('permission override models do not expect an auto-incrementing id', function () {
+    expect((new UserPermission)->incrementing)->toBeFalse()
+        ->and((new JobPermission)->incrementing)->toBeFalse();
 });
