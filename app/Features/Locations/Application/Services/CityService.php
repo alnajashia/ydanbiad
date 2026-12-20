@@ -10,7 +10,7 @@ use App\Features\Locations\Application\UseCases\GetCityUseCase;
 use App\Features\Locations\Application\UseCases\ListCitiesUseCase;
 use App\Features\Locations\Application\UseCases\UpdateCityUseCase;
 use App\Features\Locations\Domain\Entities\CityEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class CityService
 {
@@ -23,9 +23,9 @@ class CityService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, CityEntity>
+     * @return PaginatedResult<int, CityEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         return $this->listCities->execute($perPage);
     }

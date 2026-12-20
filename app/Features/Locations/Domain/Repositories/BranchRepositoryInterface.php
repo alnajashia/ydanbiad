@@ -4,7 +4,7 @@ namespace App\Features\Locations\Domain\Repositories;
 
 use App\Features\Customers\Domain\Enums\BranchStatus;
 use App\Features\Locations\Domain\Entities\BranchEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface BranchRepositoryInterface
 {
@@ -23,9 +23,9 @@ interface BranchRepositoryInterface
     public function findById(int $id): ?BranchEntity;
 
     /**
-     * @return LengthAwarePaginator<int, BranchEntity>
+     * @return PaginatedResult<int, BranchEntity>
      */
-    public function paginate(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): LengthAwarePaginator;
+    public function paginate(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): PaginatedResult;
 
     public function countEmployees(int $branchId): int;
 

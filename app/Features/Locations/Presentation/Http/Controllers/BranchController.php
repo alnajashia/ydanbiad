@@ -15,6 +15,7 @@ use App\Features\Locations\Presentation\Http\Requests\StoreBranchRequest;
 use App\Features\Locations\Presentation\Http\Requests\UpdateBranchRequest;
 use App\Features\Locations\Presentation\Http\Resources\BranchResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -31,7 +32,7 @@ class BranchController extends Controller
         $cityId = $request->integer('city_id') ?: null;
         $status = $request->filled('status') ? BranchStatus::tryFrom((string) $request->input('status')) : null;
 
-        return BranchResource::collection($this->branchService->paginate($perPage, $cityId, $status));
+        return BranchResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->branchService->paginate($perPage, $cityId, $status), $request));
     }
 
     public function store(StoreBranchRequest $request): JsonResponse

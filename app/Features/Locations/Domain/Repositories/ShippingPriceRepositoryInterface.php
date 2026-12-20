@@ -3,7 +3,7 @@
 namespace App\Features\Locations\Domain\Repositories;
 
 use App\Features\Locations\Domain\Entities\ShippingPriceEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface ShippingPriceRepositoryInterface
 {
@@ -22,7 +22,7 @@ interface ShippingPriceRepositoryInterface
     public function findById(int $id): ?ShippingPriceEntity;
 
     /**
-     * @return LengthAwarePaginator<int, ShippingPriceEntity>
+     * @return PaginatedResult<int, ShippingPriceEntity>
      */
-    public function paginate(int $perPage = 15, ?int $sourceCityId = null, ?int $destinationCityId = null): LengthAwarePaginator;
+    public function paginate(int $perPage = 15, ?int $sourceCityId = null, ?int $destinationCityId = null): PaginatedResult;
 }

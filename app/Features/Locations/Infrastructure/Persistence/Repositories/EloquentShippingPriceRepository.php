@@ -6,7 +6,7 @@ use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
 use App\Features\Locations\Domain\Entities\ShippingPriceEntity;
 use App\Features\Locations\Domain\Repositories\ShippingPriceRepositoryInterface;
 use App\Features\Locations\Infrastructure\Persistence\Mappers\ShippingPriceMapper;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentShippingPriceRepository implements ShippingPriceRepositoryInterface
 {
@@ -51,9 +51,9 @@ class EloquentShippingPriceRepository implements ShippingPriceRepositoryInterfac
     }
 
     /**
-     * @return LengthAwarePaginator<int, ShippingPriceEntity>
+     * @return PaginatedResult<int, ShippingPriceEntity>
      */
-    public function paginate(int $perPage = 15, ?int $sourceCityId = null, ?int $destinationCityId = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $sourceCityId = null, ?int $destinationCityId = null): PaginatedResult
     {
         $query = ShippingPrice::query()->latest();
 
@@ -73,6 +73,11 @@ class EloquentShippingPriceRepository implements ShippingPriceRepositoryInterfac
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 }

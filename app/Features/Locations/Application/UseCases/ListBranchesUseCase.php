@@ -5,7 +5,7 @@ namespace App\Features\Locations\Application\UseCases;
 use App\Features\Customers\Domain\Enums\BranchStatus;
 use App\Features\Locations\Domain\Entities\BranchEntity;
 use App\Features\Locations\Domain\Repositories\BranchRepositoryInterface;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class ListBranchesUseCase
 {
@@ -14,9 +14,9 @@ class ListBranchesUseCase
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, BranchEntity>
+     * @return PaginatedResult<int, BranchEntity>
      */
-    public function execute(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): LengthAwarePaginator
+    public function execute(int $perPage = 15, ?int $cityId = null, ?BranchStatus $status = null): PaginatedResult
     {
         return $this->branches->paginate($perPage, $cityId, $status);
     }

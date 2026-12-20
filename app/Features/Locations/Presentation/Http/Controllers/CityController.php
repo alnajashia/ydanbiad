@@ -9,6 +9,7 @@ use App\Features\Locations\Presentation\Http\Requests\StoreCityRequest;
 use App\Features\Locations\Presentation\Http\Requests\UpdateCityRequest;
 use App\Features\Locations\Presentation\Http\Resources\CityResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -23,7 +24,7 @@ class CityController extends Controller
     {
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
-        return CityResource::collection($this->cityService->paginate($perPage));
+        return CityResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->cityService->paginate($perPage), $request));
     }
 
     public function store(StoreCityRequest $request): JsonResponse

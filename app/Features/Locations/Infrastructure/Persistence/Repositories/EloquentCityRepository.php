@@ -8,7 +8,7 @@ use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Locations\Domain\Entities\CityEntity;
 use App\Features\Locations\Domain\Repositories\CityRepositoryInterface;
 use App\Features\Locations\Infrastructure\Persistence\Mappers\CityMapper;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentCityRepository implements CityRepositoryInterface
 {
@@ -53,9 +53,9 @@ class EloquentCityRepository implements CityRepositoryInterface
     }
 
     /**
-     * @return LengthAwarePaginator<int, CityEntity>
+     * @return PaginatedResult<int, CityEntity>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15): PaginatedResult
     {
         $paginator = City::query()->latest()->paginate($perPage);
 
@@ -65,7 +65,12 @@ class EloquentCityRepository implements CityRepositoryInterface
             ),
         );
 
-        return $paginator;
+        return new PaginatedResult(
+            items: $paginator->items(),
+            total: $paginator->total(),
+            perPage: $paginator->perPage(),
+            currentPage: $paginator->currentPage(),
+        );
     }
 
     public function countDistricts(int $cityId): int

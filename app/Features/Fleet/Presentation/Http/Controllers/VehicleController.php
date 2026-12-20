@@ -10,6 +10,7 @@ use App\Features\Fleet\Presentation\Http\Requests\StoreVehicleRequest;
 use App\Features\Fleet\Presentation\Http\Requests\UpdateVehicleRequest;
 use App\Features\Fleet\Presentation\Http\Resources\VehicleResource;
 use App\Http\Controllers\Controller;
+use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -26,7 +27,7 @@ class VehicleController extends Controller
         $userId = $request->integer('user_id') ?: null;
         $status = VehicleStatus::tryFrom((string) $request->input('status', ''));
 
-        return VehicleResource::collection($this->vehicleService->paginate($perPage, $userId, $status));
+        return VehicleResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->vehicleService->paginate($perPage, $userId, $status), $request));
     }
 
     public function store(StoreVehicleRequest $request): JsonResponse

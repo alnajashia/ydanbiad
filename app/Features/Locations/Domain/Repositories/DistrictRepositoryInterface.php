@@ -3,7 +3,7 @@
 namespace App\Features\Locations\Domain\Repositories;
 
 use App\Features\Locations\Domain\Entities\DistrictEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 interface DistrictRepositoryInterface
 {
@@ -22,7 +22,7 @@ interface DistrictRepositoryInterface
     public function findById(int $id): ?DistrictEntity;
 
     /**
-     * @return LengthAwarePaginator<int, DistrictEntity>
+     * @return PaginatedResult<int, DistrictEntity>
      */
-    public function paginate(int $perPage = 15, ?int $cityId = null): LengthAwarePaginator;
+    public function paginate(int $perPage = 15, ?int $cityId = null): PaginatedResult;
 }

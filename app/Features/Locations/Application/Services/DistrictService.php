@@ -10,7 +10,7 @@ use App\Features\Locations\Application\UseCases\GetDistrictUseCase;
 use App\Features\Locations\Application\UseCases\ListDistrictsUseCase;
 use App\Features\Locations\Application\UseCases\UpdateDistrictUseCase;
 use App\Features\Locations\Domain\Entities\DistrictEntity;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Shared\Domain\Pagination\PaginatedResult;
 
 class DistrictService
 {
@@ -23,9 +23,9 @@ class DistrictService
     ) {}
 
     /**
-     * @return LengthAwarePaginator<int, DistrictEntity>
+     * @return PaginatedResult<int, DistrictEntity>
      */
-    public function paginate(int $perPage = 15, ?int $cityId = null): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?int $cityId = null): PaginatedResult
     {
         return $this->listDistricts->execute($perPage, $cityId);
     }
