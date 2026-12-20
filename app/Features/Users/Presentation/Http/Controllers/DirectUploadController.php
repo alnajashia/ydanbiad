@@ -69,7 +69,7 @@ class DirectUploadController extends Controller
             ]);
         }
 
-        // Same fair phone+IP limit as registration itself; the old
+        // Same fair per-phone limit as registration itself; the old
         // per-IP route throttle blocked shared networks here too.
         $limited = $this->registrationRateLimiter->checkPresign($phone, $request->ip());
         if ($limited !== null) {

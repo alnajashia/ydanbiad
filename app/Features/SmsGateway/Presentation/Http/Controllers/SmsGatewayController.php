@@ -5,6 +5,7 @@ namespace App\Features\SmsGateway\Presentation\Http\Controllers;
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewayDevice;
 use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewaySetting;
+use App\Features\Users\Application\Services\AuthRateLimiter;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,10 @@ use Illuminate\Validation\Rule;
  */
 class SmsGatewayController extends Controller
 {
+    public function __construct(
+        private readonly AuthRateLimiter $rateLimiter,
+    ) {}
+
     private const MAX_ATTEMPTS = 3;
 
     private const STUCK_SENDING_MINUTES = 2;
@@ -126,18 +131,36 @@ class SmsGatewayController extends Controller
             'platform' => ['nullable', 'string', 'max:50'],
         ]);
 
+        $username = mb_strtolower(trim($data['username']));
+
+        // Per username only: failed logins block this one device
+        // account for a fixed duration (exact wait in the 429);
+        // other devices on the same network are unaffected.
+        // Form-validation errors above never count.
+        $blocked = $this->rateLimiter->blocked(
+            'sms-login', $username, AuthRateLimiter::SMS_LOGIN_MAX_FAILURES, 'تسجيل الدخول', $request->ip(),
+        );
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
         $device = SmsGatewayDevice::query()
-            ->where('username', mb_strtolower(trim($data['username'])))
+            ->where('username', $username)
             ->first();
 
         if ($device === null
             || $device->password_hash === null
             || ! Hash::check($data['password'], $device->password_hash)) {
+            $this->rateLimiter->recordFailure(
+                'sms-login', $username, AuthRateLimiter::SMS_LOGIN_WINDOW_SECONDS, $request->ip(),
+            );
+
             return response()->json([
                 'message' => 'اسم المستخدم أو كلمة المرور غير صحيحة.',
                 'code' => 'invalid_credentials',
             ], 401);
         }
+        $this->rateLimiter->clear('sms-login', $username);
 
         if ($device->connection_blocked) {
             return $this->connectionBlockedResponse();

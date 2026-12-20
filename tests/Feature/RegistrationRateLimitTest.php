@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Storage;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    RateLimiter::clear('register:ip:'.hash('sha256', '127.0.0.1'));
+    RateLimiter::clear('auth:register:ip:'.hash('sha256', '127.0.0.1'));
 });
 
 /** A valid registration payload with a directly-seeded verified phone. */
@@ -84,7 +84,7 @@ test('repeated valid attempts for one phone are limited with an exact wait', fun
         ->and($response->getStatusCode())->toBe(429);
 
     $body = json_decode($response->getContent(), true);
-    expect($body['code'])->toBe('too_many_registration_attempts')
+    expect($body['code'])->toBe('too_many_attempts')
         ->and($body['retry_after_seconds'])->toBeGreaterThan(0)
         ->and($body['retry_after_seconds'])->toBeLessThanOrEqualTo(600)
         ->and($response->headers->get('Retry-After'))->toBe((string) $body['retry_after_seconds'])
@@ -92,4 +92,10 @@ test('repeated valid attempts for one phone are limited with an exact wait', fun
 
     // A different phone on the same network is unaffected.
     expect($limiter->checkRegister('777999888', '127.0.0.1'))->toBeNull();
+
+    // The same phone cannot escape its limit by switching networks:
+    // the bucket is the phone number only.
+    $fromElsewhere = $limiter->checkRegister('777123456', '10.0.0.9');
+    expect($fromElsewhere)->not->toBeNull()
+        ->and($fromElsewhere->getStatusCode())->toBe(429);
 });

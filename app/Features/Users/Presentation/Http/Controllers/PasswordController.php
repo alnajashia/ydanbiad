@@ -3,6 +3,7 @@
 namespace App\Features\Users\Presentation\Http\Controllers;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
+use App\Features\Users\Application\Services\AuthRateLimiter;
 use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PasswordResetCode;
@@ -18,6 +19,7 @@ class PasswordController extends Controller
 {
     public function __construct(
         private readonly TokenService $tokens,
+        private readonly AuthRateLimiter $rateLimiter,
     ) {}
 
     /** Staff may change only their password — never personal data. */
@@ -29,11 +31,24 @@ class PasswordController extends Controller
         ], [], ['current_password' => 'كلمة المرور الحالية', 'new_password' => 'كلمة المرور الجديدة']);
 
         $user = $request->user();
+        $phone = PhoneNumber::normalize((string) $user->phone);
+
+        $blocked = $this->rateLimiter->blocked(
+            'change-password', $phone, AuthRateLimiter::CHANGE_PASSWORD_MAX_FAILURES, 'تغيير كلمة المرور', $request->ip(),
+        );
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
         if (! Hash::check($data['current_password'], $user->password)) {
+            $this->rateLimiter->recordFailure(
+                'change-password', $phone, AuthRateLimiter::CHANGE_PASSWORD_WINDOW_SECONDS, $request->ip(),
+            );
             throw ValidationException::withMessages([
                 'current_password' => ['كلمة المرور الحالية غير صحيحة.'],
             ]);
         }
+        $this->rateLimiter->clear('change-password', $phone);
 
         DB::transaction(function () use ($user, $data): void {
             $user->forceFill(['password' => Hash::make($data['new_password'])])->save();
@@ -63,6 +78,21 @@ class PasswordController extends Controller
     {
         $data = $request->validate(['phone' => ['required', 'string', 'max:32']]);
         $phone = PhoneNumber::normalize($data['phone']);
+
+        // Per phone only, counted for every valid request BEFORE the
+        // lookup, so the limit protects the phone from code spam
+        // without revealing whether it is registered. Validation
+        // errors above never count.
+        $limited = $this->rateLimiter->checkAndRecord(
+            'forgot-password', $phone,
+            AuthRateLimiter::FORGOT_PASSWORD_MAX, AuthRateLimiter::FORGOT_PASSWORD_WINDOW_SECONDS,
+            'طلب رمز استرجاع كلمة المرور', $request->ip(),
+            AuthRateLimiter::IP_CEILING_MAX, AuthRateLimiter::FORGOT_PASSWORD_WINDOW_SECONDS,
+        );
+        if ($limited !== null) {
+            return $limited;
+        }
+
         $user = User::query()->where('phone', $phone)->first();
 
         if ($user !== null) {
@@ -97,6 +127,17 @@ class PasswordController extends Controller
             'new_password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
         $phone = PhoneNumber::normalize($data['phone']);
+
+        // Per phone only; form validation above (short/mismatched
+        // new password, malformed code) never counts — only a wrong
+        // or expired code does.
+        $blocked = $this->rateLimiter->blocked(
+            'reset-password', $phone, AuthRateLimiter::RESET_PASSWORD_MAX_FAILURES, 'إدخال رمز الاسترجاع', $request->ip(),
+        );
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
         $user = User::query()->where('phone', $phone)->first();
 
         $invalid = fn () => ValidationException::withMessages([
@@ -104,10 +145,16 @@ class PasswordController extends Controller
         ]);
 
         if ($user === null) {
+            $this->rateLimiter->recordFailure(
+                'reset-password', $phone, AuthRateLimiter::RESET_PASSWORD_WINDOW_SECONDS, $request->ip(),
+            );
             throw $invalid();
         }
 
-        DB::transaction(function () use ($user, $data, $invalid): void {
+        // Failures return false instead of throwing inside the
+        // transaction, so the attempts increment actually commits
+        // (throwing used to roll it back).
+        $reset = DB::transaction(function () use ($user, $data): bool {
             $record = PasswordResetCode::query()
                 ->where('user_id', $user->id)
                 ->whereNull('used_at')
@@ -116,19 +163,30 @@ class PasswordController extends Controller
                 ->first();
 
             if ($record === null || $record->expires_at->isPast() || $record->attempts >= 5) {
-                throw $invalid();
+                return false;
             }
 
             if (! Hash::check($data['code'], $record->code_hash)) {
                 $record->increment('attempts');
-                throw $invalid();
+
+                return false;
             }
 
             $record->forceFill(['used_at' => now()])->save();
             $user->forceFill(['password' => Hash::make($data['new_password'])])->save();
             // Revoke BOTH Sanctum access tokens AND refresh_tokens.
             $this->tokens->revokeAllSessions($user->id);
+
+            return true;
         });
+
+        if (! $reset) {
+            $this->rateLimiter->recordFailure(
+                'reset-password', $phone, AuthRateLimiter::RESET_PASSWORD_WINDOW_SECONDS, $request->ip(),
+            );
+            throw $invalid();
+        }
+        $this->rateLimiter->clear('reset-password', $phone);
 
         return response()->json(['message' => 'تم تعيين كلمة مرور جديدة بنجاح. سجّل الدخول الآن.']);
     }

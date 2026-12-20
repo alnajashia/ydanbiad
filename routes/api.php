@@ -67,36 +67,43 @@ use Illuminate\Support\Facades\Route;
 // submission; without a key, behaviour is unchanged, so legitimate
 // identical repeats (e.g. a second identical shipment) still work.
 // See App\Http\Middleware\EnsureIdempotency.
-// Registration is rate-limited inside the controller, AFTER
-// validation and keyed by phone + IP (RegistrationRateLimiter):
-// a per-IP route throttle made everyone on a shared network
-// (carrier NAT / Wi-Fi) share one bucket and counted typos.
+// Auth endpoints are rate-limited inside the controllers/use cases,
+// AFTER validation and keyed by phone number + action
+// (AuthRateLimiter / RegistrationRateLimiter): a per-IP route
+// throttle made everyone on a shared network (carrier NAT / Wi-Fi)
+// share one bucket and counted typos. One phone is blocked for a
+// fixed duration, told exactly in the 429; nobody else is affected.
+// The single /login serves customer, courier, driver and staff.
 Route::post('/register', [AuthController::class, 'register'])->middleware('idempotent');
-Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
-Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:5,1');
+Route::post('/login', [AuthController::class, 'login']);
+Route::post('/auth/refresh', [AuthController::class, 'refresh']);
 
 // Pre-registration phone verification: request a code, verify it, then
 // register with the returned token. Codes are stored only — nothing here
 // sends an SMS.
-Route::post('/auth/forgot-password', [PasswordController::class, 'forgot'])->middleware('throttle:5,1');
-Route::post('/auth/reset-password', [PasswordController::class, 'reset'])->middleware('throttle:10,1');
-Route::post('/auth/phone/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:5,1');
-Route::post('/auth/phone/verify', [PhoneVerificationController::class, 'verifyCode'])->middleware('throttle:10,1');
+Route::post('/auth/forgot-password', [PasswordController::class, 'forgot']);
+Route::post('/auth/reset-password', [PasswordController::class, 'reset']);
+Route::post('/auth/phone/send-code', [PhoneVerificationController::class, 'sendCode']);
+Route::post('/auth/phone/verify', [PhoneVerificationController::class, 'verifyCode']);
 
 // Self-hosted Android SMS Gateway ("يد بيد SMS Sender") — protected by X-SMS-GATEWAY-KEY
 Route::prefix('sms-gateway')
-    ->middleware([VerifySmsGatewayKey::class, 'throttle:60,1'])
+    ->middleware(VerifySmsGatewayKey::class)
     ->group(function () {
-        Route::post('/devices/register', [SmsGatewayController::class, 'register']);
-        // First-open device-account login on the phone; throttled like the normal login.
-        Route::post('/devices/login', [SmsGatewayController::class, 'login'])->middleware('throttle:5,1');
-        Route::get('/config', [SmsGatewayController::class, 'config']);
-        Route::get('/pending', [SmsGatewayController::class, 'pending']);
-        Route::post('/{id}/report', [SmsGatewayController::class, 'report'])->whereNumber('id');
+        // First-open device-account login; limited per username in
+        // the controller, so device polling can never lock it out.
+        Route::post('/devices/login', [SmsGatewayController::class, 'login']);
+        // Machine polling endpoints keep a wide per-IP ceiling.
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::post('/devices/register', [SmsGatewayController::class, 'register']);
+            Route::get('/config', [SmsGatewayController::class, 'config']);
+            Route::get('/pending', [SmsGatewayController::class, 'pending']);
+            Route::post('/{id}/report', [SmsGatewayController::class, 'report'])->whereNumber('id');
+        });
     });
 
 // Direct-to-Cloudflare-R2 presigned PUT upload (pre-registration; requires verified phone token)
-Route::post('/uploads/presign-registration', [DirectUploadController::class, 'presignRegistration']); // phone+IP limit in controller
+Route::post('/uploads/presign-registration', [DirectUploadController::class, 'presignRegistration']); // per-phone limit in controller
 
 // Public reference data for registration & guest browsing (cities, branches, prices, parcel types)
 Route::prefix('customer/reference')->group(function () {
@@ -116,7 +123,7 @@ Route::middleware('auth:sanctum')->group(function () {
         });
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/me/permissions', [PermissionController::class, 'mine']);
-        Route::post('/me/password', [PasswordController::class, 'change'])->middleware('throttle:5,1');
+        Route::post('/me/password', [PasswordController::class, 'change']); // per-phone limit in controller
         // Direct-to-Cloudflare-R2 presigned PUT upload for authenticated staff/users
         Route::post('/uploads/presign', [DirectUploadController::class, 'presignAuthenticated'])->middleware('throttle:20,1');
 
@@ -359,8 +366,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::patch('/profile', [CustomerProfileController::class, 'update']);
 
             // Phone OTP verification
-            Route::post('/phone/send-otp', [CustomerOtpController::class, 'send'])->middleware('throttle:5,1');
-            Route::post('/phone/verify-otp', [CustomerOtpController::class, 'verify'])->middleware('throttle:10,1');
+            Route::post('/phone/send-otp', [CustomerOtpController::class, 'send']); // per-phone limit in controller
+            Route::post('/phone/verify-otp', [CustomerOtpController::class, 'verify']); // per-phone limit in controller
 
             // Saved addresses
             Route::get('/addresses', [CustomerAddressController::class, 'index']);
