@@ -455,7 +455,7 @@ class AdminSmsGatewayController extends Controller
 
         $data = $request->validate([
             'phone' => ['required', 'string', new PhoneNumberRule],
-            'body' => ['nullable', 'string', 'max:320'],
+            'body' => ['required', 'string', 'max:320'],
         ]);
 
         $device = SmsGatewayDevice::query()->findOrFail($id);
@@ -474,9 +474,14 @@ class AdminSmsGatewayController extends Controller
         }
 
         $phone = PhoneNumber::normalize($data['phone']);
-        $body = trim((string) ($data['body'] ?? ''));
+        // The admin writes the test text himself; never substitute
+        // an automatic message for an empty one.
+        $body = trim($data['body']);
         if ($body === '') {
-            $body = 'رسالة تجريبية من بوابة يد بيد SMS Sender — الربط يعمل بنجاح.';
+            return response()->json([
+                'message' => 'اكتب نص الرسالة التجريبية أولاً.',
+                'errors' => ['body' => ['اكتب نص الرسالة التجريبية أولاً.']],
+            ], 422);
         }
 
         $msg = SmsMessage::query()->create([
@@ -544,13 +549,18 @@ class AdminSmsGatewayController extends Controller
 
         $data = $request->validate([
             'phone' => ['required', 'string', new PhoneNumberRule],
-            'body' => ['nullable', 'string', 'max:320'],
+            'body' => ['required', 'string', 'max:320'],
         ]);
 
         $phone = PhoneNumber::normalize($data['phone']);
-        $body = trim((string) ($data['body'] ?? ''));
+        // The admin writes the test text himself; never substitute
+        // an automatic message for an empty one.
+        $body = trim($data['body']);
         if ($body === '') {
-            $body = 'رسالة تجريبية من بوابة يد بيد SMS Sender — الربط يعمل بنجاح.';
+            return response()->json([
+                'message' => 'اكتب نص الرسالة التجريبية أولاً.',
+                'errors' => ['body' => ['اكتب نص الرسالة التجريبية أولاً.']],
+            ], 422);
         }
 
         $msg = SmsMessage::query()->create([
