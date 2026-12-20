@@ -24,7 +24,7 @@ RUN composer dump-autoload --optimize --classmap-authoritative --no-dev \
     && chmod -R 775 storage bootstrap/cache
 
 # Production OPcache + JIT + PHP tuning (stores compiled PHP bytecode in RAM)
-RUN printf "opcache.enable=1\nopcache.enable_cli=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=10000\nopcache.validate_timestamps=0\nopcache.revalidate_freq=0\nopcache.jit=tracing\nopcache.jit_buffer_size=64M\nrealpath_cache_size=4096K\nrealpath_cache_ttl=600\nmemory_limit=256M\nupload_max_filesize=10M\npost_max_size=12M\n" > /usr/local/etc/php/conf.d/zz-production.ini
+RUN printf "opcache.enable=1\nopcache.enable_cli=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=10000\nopcache.validate_timestamps=0\nopcache.revalidate_freq=0\nopcache.jit=tracing\nopcache.jit_buffer_size=64M\nrealpath_cache_size=4096K\nrealpath_cache_ttl=600\nmemory_limit=256M\nupload_max_filesize=10M\npost_max_size=12M\nexpose_php=Off\n" > /usr/local/etc/php/conf.d/zz-production.ini
 
 # PHP-FPM pool tuning (safe for 512MB-1GB containers)
 RUN printf "[www]\npm = dynamic\npm.max_children = 10\npm.start_servers = 2\npm.min_spare_servers = 2\npm.max_spare_servers = 4\npm.max_requests = 500\n" > /usr/local/etc/php-fpm.d/zz-tuning.conf

@@ -76,9 +76,10 @@ class BulkTransferShipmentsToWarehouseUseCase
             ->all();
 
         $employeeName = User::query()->find($employee->userId)?->full_name ?? 'موظف الفرع';
+        $keeperPhones = User::query()->whereIn('id', $keeperUserIds)->pluck('phone', 'id');
 
         foreach ($keeperUserIds as $keeperUserId) {
-            $keeperPhone = User::query()->find($keeperUserId)?->phone;
+            $keeperPhone = $keeperPhones->get($keeperUserId);
             $body = "حوّل الموظف {$employeeName} {$count} شحنة إلى مخزن الفرع. بانتظار تأكيد الاستلام.";
 
             CustomerNotification::create([

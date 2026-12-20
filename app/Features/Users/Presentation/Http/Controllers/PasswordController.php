@@ -35,7 +35,21 @@ class PasswordController extends Controller
             ]);
         }
 
-        $user->forceFill(['password' => Hash::make($data['new_password'])])->save();
+        DB::transaction(function () use ($user, $data): void {
+            $user->forceFill(['password' => Hash::make($data['new_password'])])->save();
+
+            // SEC-004: Revoke all other access tokens & all refresh tokens on password change.
+            $currentTokenId = $user->currentAccessToken()?->id;
+            $user->tokens()
+                ->when($currentTokenId !== null, fn ($q) => $q->where('id', '!=', $currentTokenId))
+                ->delete();
+
+            DB::table('refresh_tokens')
+                ->where('user_id', $user->id)
+                ->whereNull('revoked_at')
+                ->when($currentTokenId !== null, fn ($q) => $q->where('access_token_id', '!=', $currentTokenId))
+                ->update(['revoked_at' => now()]);
+        });
 
         return response()->json(['message' => 'تم تغيير كلمة المرور بنجاح.']);
     }

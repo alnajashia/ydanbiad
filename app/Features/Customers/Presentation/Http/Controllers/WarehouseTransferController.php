@@ -7,6 +7,7 @@ use App\Features\Customers\Domain\Enums\WarehouseTransferStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\WarehouseTransfer;
 use App\Features\Customers\Presentation\Http\Resources\WarehouseTransferResource;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,13 +33,17 @@ class WarehouseTransferController extends Controller
             ->where('status', WarehouseTransferStatus::Pending)
             ->latest();
 
-        if ($keeper !== null) {
-            // The holding branch is sender_branch_id, falling back to
-            // receiver_branch_id — the same convention the confirm use
-            // case enforces.
-            $query->whereHas('shipment', function ($shipmentQuery) use ($keeper): void {
-                $shipmentQuery->whereRaw('COALESCE(sender_branch_id, receiver_branch_id) = ?', [$keeper->branchId]);
-            });
+        if ($request->user()->role !== UserRole::Admin) {
+            if ($keeper === null || $keeper->branchId === null) {
+                $query->whereRaw('1 = 0');
+            } else {
+                // The holding branch is sender_branch_id, falling back to
+                // receiver_branch_id — the same convention the confirm use
+                // case enforces.
+                $query->whereHas('shipment', function ($shipmentQuery) use ($keeper): void {
+                    $shipmentQuery->whereRaw('COALESCE(sender_branch_id, receiver_branch_id) = ?', [$keeper->branchId]);
+                });
+            }
         }
 
         return WarehouseTransferResource::collection($query->paginate($perPage));
