@@ -6,6 +6,7 @@ use App\Features\Customers\Domain\Entities\CustomerEntity;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Customers\Infrastructure\Persistence\Mappers\CustomerMapper;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
+use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
 use App\Shared\Domain\Pagination\PaginatedResult;
 
 class EloquentCustomerRepository implements CustomerRepositoryInterface
@@ -23,7 +24,9 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
      */
     public function create(array $data): CustomerEntity
     {
-        $model = Customer::create($data)->load(self::RELATIONS);
+        $model = Customer::create($data);
+        $this->syncSavedAddress($model, $data);
+        $model->load(self::RELATIONS);
 
         return CustomerMapper::toEntity($model);
     }
@@ -35,7 +38,9 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
     {
         $model = Customer::query()->findOrFail($customerId);
         $model->update($data);
-        $model->refresh()->load(self::RELATIONS);
+        $model->refresh();
+        $this->syncSavedAddress($model, $data);
+        $model->load(self::RELATIONS);
 
         return CustomerMapper::toEntity($model);
     }
@@ -90,6 +95,42 @@ class EloquentCustomerRepository implements CustomerRepositoryInterface
             total: $paginator->total(),
             perPage: $paginator->perPage(),
             currentPage: $paginator->currentPage(),
+        );
+    }
+
+    /**
+     * Reverse direction of the one-source-of-truth rule: when the
+     * customer row's address fields are written (registration,
+     * admin edit), mirror them into the single saved address the
+     * app shows, so both surfaces always agree.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function syncSavedAddress(Customer $customer, array $data): void
+    {
+        $addressKeys = ['city_id', 'district_id', 'current_address', 'latitude', 'longitude'];
+
+        if (array_intersect($addressKeys, array_keys($data)) === []) {
+            return;
+        }
+
+        if ($customer->city_id === null && $customer->district_id === null && $customer->current_address === null) {
+            CustomerAddress::query()->where('customer_id', $customer->id)->delete();
+
+            return;
+        }
+
+        CustomerAddress::query()->updateOrCreate(
+            ['customer_id' => $customer->id],
+            [
+                'label' => 'المنزل',
+                'city_id' => $customer->city_id,
+                'district_id' => $customer->district_id,
+                'address_line' => $customer->current_address,
+                'latitude' => $customer->latitude,
+                'longitude' => $customer->longitude,
+                'is_default' => true,
+            ],
         );
     }
 }
