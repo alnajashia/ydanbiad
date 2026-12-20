@@ -17,7 +17,7 @@ class ParcelResource extends JsonResource
             'type_code' => $this->type_code,
             'description' => $this->description,
             'item_count' => $this->item_count,
-            'weight' => (float) $this->weight,
+            'weight' => $this->weight !== null ? (float) $this->weight : null,
             'is_fragile' => (bool) $this->is_fragile,
             'has_chemicals' => (bool) $this->has_chemicals,
             'sensitivity_level' => (int) $this->sensitivity_level,

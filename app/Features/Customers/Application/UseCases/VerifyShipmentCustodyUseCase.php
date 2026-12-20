@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
@@ -38,16 +39,22 @@ class VerifyShipmentCustodyUseCase
     public function __construct(
         private readonly EmployeeRepositoryInterface $employees,
         private readonly ActivityLogger $activity,
+        private readonly ShipmentPricingService $pricing,
     ) {}
 
     /**
      * Branch handover: a branch employee of the receiving branch confirms
      * the courier handed the shipment over, using the SAME pickup code the
      * sender gave the courier. Generates the delivery_to_recipient code.
+     * This confirmation is the ONLY place sender_branch_id is assigned.
+     * The employee may record the ACTUAL weight here (required in
+     * practice for branch dropoff, where no courier weighed it); the
+     * price is calculated from it. A weight the courier already
+     * recorded at pickup is kept as-is.
      *
      * @return array{shipment: Shipment, delivery_confirmation_code: string|null}
      */
-    public function verifyBranchHandover(User $actor, Shipment $shipment, string $code): array
+    public function verifyBranchHandover(User $actor, Shipment $shipment, string $code, ?float $actualWeight = null): array
     {
         $employeeBranchId = $this->employeeBranchId($actor);
 
@@ -81,7 +88,7 @@ class VerifyShipmentCustodyUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $actor, $verification, $employeeBranchId): array {
+        return DB::transaction(function () use ($shipment, $actor, $verification, $employeeBranchId, $actualWeight): array {
             $locked = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
             if ($locked->status === ShipmentStatus::AtSourceBranch || $locked->status->isTerminal()) {
                 throw ValidationException::withMessages([
@@ -98,6 +105,9 @@ class VerifyShipmentCustodyUseCase
             $locked->update([
                 'status' => ShipmentStatus::AtSourceBranch,
                 'sender_branch_id' => $employeeBranchId,
+                ...($actualWeight !== null
+                    ? $this->pricing->priceForActualWeight($locked, $actualWeight, $employeeBranchId)
+                    : []),
             ]);
 
             $locked->trackingEvents()->create([

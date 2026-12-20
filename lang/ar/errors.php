@@ -36,6 +36,7 @@ return [
     'code_too_many_attempts' => 'تجاوزت عدد المحاولات المسموح، اطلب رمزاً جديداً.',
     'code_invalid' => 'رمز التحقق غير صحيح.',
     'shipment_already_handed_or_closed' => 'تم تسليم هذه الشحنة أو إغلاقها مسبقاً.',
+    'shipment_weight_locked' => 'لا يمكن تغيير وزن هذه الشحنة بعد مغادرتها فرع الإرسال.',
     'vehicle_assigned_active_trip' => 'لا يمكن حذف المركبة لأنها مرتبطة برحلة نشطة.',
     'vehicle_type_in_use' => 'لا يمكن حذف نوع المركبة لأنه مستخدم حالياً.',
     'holiday_already_exists' => 'توجد إجازة مسجّلة مسبقاً في هذا التاريخ.',

@@ -106,6 +106,9 @@ class CourierTaskController extends Controller
             $request->user(),
             $model,
             $request->validated('code'),
+            $request->validated('actual_weight') !== null
+                ? (float) $request->validated('actual_weight')
+                : null,
         );
 
         return response()->json([

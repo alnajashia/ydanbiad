@@ -45,7 +45,9 @@ final readonly class CreateShipmentDTO
             recipientName: $data['recipient_name'],
             recipientPhone: $data['recipient_phone'],
             recipientAltPhone: $data['recipient_alt_phone'] ?? null,
-            senderBranchId: isset($data['sender_branch_id']) ? (int) $data['sender_branch_id'] : null,
+            // Ignored on purpose: sender_branch_id is assigned only
+            // when a branch employee confirms physical receipt.
+            senderBranchId: null,
             receiverBranchId: isset($data['receiver_branch_id']) ? (int) $data['receiver_branch_id'] : null,
             pickupBranchName: $data['pickup_branch'] ?? $data['pickup_branch_name'] ?? null,
             pickupMethod: PickupMethod::from($data['pickup_method'] ?? PickupMethod::AnotherAddress->value),

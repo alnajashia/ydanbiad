@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
@@ -20,6 +21,11 @@ use Illuminate\Validation\ValidationException;
  * at the branch — no second branch code is generated. It is returned so
  * the courier app can display it.
  *
+ * The courier may record the ACTUAL weight at pickup; only then is
+ * the price calculated. Without it both stay null until the branch
+ * employee weighs the shipment at receipt. The sender branch stays
+ * unassigned here — it is set at branch receipt.
+ *
  * Mirrors VerifyShipmentReceiptUseCase (the customer-owned variant).
  *
  * Shipments not assigned to the acting courier are invisible (404), the
@@ -31,9 +37,10 @@ class VerifyCourierPickupUseCase
 {
     public function __construct(
         private readonly ActivityLogger $activity,
+        private readonly ShipmentPricingService $pricing,
     ) {}
 
-    public function execute(User $courier, Shipment $shipment, string $code): array
+    public function execute(User $courier, Shipment $shipment, string $code, ?float $actualWeight = null): array
     {
         if ($shipment->pickup_courier_id !== $courier->id) {
             abort(404);
@@ -58,12 +65,17 @@ class VerifyCourierPickupUseCase
             ]);
         }
 
-        return DB::transaction(function () use ($shipment, $verification, $courier): array {
+        return DB::transaction(function () use ($shipment, $verification, $courier, $actualWeight): array {
             $verification->update(['verified_at' => now()]);
 
             $oldStatus = $shipment->status;
 
-            $shipment->update(['status' => ShipmentStatus::ToSourceBranch]);
+            $shipment->update([
+                'status' => ShipmentStatus::ToSourceBranch,
+                ...($actualWeight !== null
+                    ? $this->pricing->priceForActualWeight($shipment, $actualWeight)
+                    : []),
+            ]);
 
             $shipment->trackingEvents()->create([
                 'status' => ShipmentStatus::ToSourceBranch->value,

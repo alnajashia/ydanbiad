@@ -3,6 +3,9 @@
 namespace App\Features\Customers\Application\Services;
 
 use App\Features\Customers\Application\DTOs\ShipmentPriceBreakdown;
+use App\Features\Customers\Domain\Enums\PickupMethod;
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
 
 /**
@@ -24,10 +27,64 @@ use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
  * (branch_dropoff), no pickup fee is charged. The destination branch's
  * delivery_price is a different leg — it is charged only when the recipient
  * requests home delivery (see RequestHomeDeliveryUseCase).
+ *
+ * A price exists ONLY after the actual weight is known: creation never
+ * weighs or prices a shipment (the customer does not enter a weight).
+ * The courier at pickup, or the branch employee at receipt, records
+ * the actual weight and priceForActualWeight() prices it then.
  */
 class ShipmentPricingService
 {
     public const DEFAULT_PRICE_PER_KG = 500.0;
+
+    public function __construct(
+        private readonly PickupLocationService $pickupLocation,
+    ) {}
+
+    /**
+     * Price a shipment from its ACTUAL weight, recorded by the courier
+     * or branch employee who physically received it. The source city
+     * is the pickup city, falling back to the sender branch's city
+     * (branch dropoff has no pickup city; the receiving branch is the
+     * physical origin), then the sender's registered city.
+     * $senderBranchId is the branch confirming
+     * receipt when the shipment has no sender branch yet.
+     *
+     * @return array{price_id: ?int, total_weight: float, total_price: float}
+     */
+    public function priceForActualWeight(Shipment $shipment, float $actualWeight, ?int $senderBranchId = null): array
+    {
+        $senderBranchId ??= $shipment->sender_branch_id;
+        $senderBranchCityId = $senderBranchId !== null
+            ? Branch::query()->whereKey($senderBranchId)->value('city_id')
+            : null;
+        $sourceCityId = $shipment->pickup_city_id
+            ?? $senderBranchCityId
+            ?? $shipment->customer?->city_id;
+        $destinationCityId = $shipment->receiver_branch_id !== null
+            ? Branch::query()->whereKey($shipment->receiver_branch_id)->value('city_id')
+            : null;
+
+        $shippingPrice = ($sourceCityId !== null && $destinationCityId !== null)
+            ? ShippingPrice::query()
+                ->where('source_city_id', $sourceCityId)
+                ->where('destination_city_id', $destinationCityId)
+                ->first()
+            : null;
+
+        $homePickup = $shipment->pickup_method !== PickupMethod::BranchDropoff;
+        $pickupFee = $homePickup
+            ? $this->pickupLocation->feeFor($shipment->pickup_city_id, $shipment->pickup_district_id)
+            : 0.0;
+
+        $totalWeight = round($actualWeight, 2);
+
+        return [
+            'price_id' => $shippingPrice?->id,
+            'total_weight' => $totalWeight,
+            'total_price' => $this->calculate($shippingPrice, $pickupFee, $totalWeight, $homePickup)->total,
+        ];
+    }
 
     public function calculate(?ShippingPrice $shippingPrice, float $pickupFee, float $totalWeight, bool $homePickup = false): ShipmentPriceBreakdown
     {

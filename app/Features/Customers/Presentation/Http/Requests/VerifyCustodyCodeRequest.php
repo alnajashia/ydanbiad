@@ -18,6 +18,10 @@ class VerifyCustodyCodeRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'min:4', 'max:32'],
+            // Actual weight in kg, recorded by the courier at pickup
+            // or the branch employee at receipt. Optional: without it
+            // the weight and price stay unknown (null) until weighed.
+            'actual_weight' => ['nullable', 'numeric', 'min:0.01', 'max:50000'],
         ];
     }
 }

@@ -270,7 +270,7 @@ test('transferring a missing shipment is a 404 and profile-less employees are re
 |--------------------------------------------------------------------------
 */
 
-test('an employee creates a shipment for a walk-in customer with the customer flow price', function () {
+test('an employee creates a shipment for a walk-in customer with no branch, weight or price yet', function () {
     $source = tripsSourceBranch();
     $destination = tripsDestinationBranch();
     // Intra-city pickup fee lives on the pickup city now.
@@ -327,9 +327,12 @@ test('an employee creates a shipment for a walk-in customer with the customer fl
         ->assertJsonPath('shipment.created_by_employee_id', $employee->id)
         ->json('shipment');
 
-    // Price parity: 200/kg × 2kg + pickup-city home-pickup fee 300 = 700.
-    expect((float) $created['total_price'])->toBe(700.0)
-        ->and((float) $created['total_price'])->toBe((float) $customerFlowPrice);
+    // Parity: neither flow assigns a sender branch, weight or price
+    // at creation — those exist only after physical receipt.
+    expect($created['total_weight'])->toBeNull()
+        ->and($created['total_price'])->toBeNull()
+        ->and($created['sender_branch'])->toBeNull()
+        ->and($customerFlowPrice)->toBeNull();
 
     $shipment = Shipment::query()->findOrFail($created['id']);
 
