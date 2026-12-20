@@ -1,6 +1,7 @@
 <?php
 
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerAddress;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -255,4 +256,38 @@ test('the one-address migration deletes older duplicates and keeps the latest up
         ->and($remaining->first()->id)->toBe($keptId)
         ->and($remaining->first()->address_line)->toBe('العنوان الأحدث')
         ->and($remaining->first()->is_default)->toBeTrue();
+});
+
+
+
+test('editing the saved address syncs the customer row admin reads', function () {
+    [$aden, $tawahi, $sanaa, $hamdan] = savedAddressPlaces();
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $addressId = $this->postJson('/api/customer/addresses', [
+        'label' => 'العمل',
+        'city_id' => $aden->id,
+        'district_id' => $tawahi->id,
+        'address_line' => 'شارع الملكة أروى',
+    ])->assertCreated()
+        ->assertJsonPath('address.label', 'المنزل')
+        ->json('address.id');
+
+    $customer = Customer::query()->where('user_id', $user->id)->first();
+    expect($customer->city_id)->toBe($aden->id)
+        ->and($customer->district_id)->toBe($tawahi->id)
+        ->and($customer->current_address)->toBe('شارع الملكة أروى');
+
+    $this->putJson("/api/customer/addresses/{$addressId}", [
+        'label' => 'اسم آخر',
+        'city_id' => $sanaa->id,
+        'district_id' => $hamdan->id,
+        'address_line' => 'شارع حدة',
+    ])->assertOk()->assertJsonPath('address.label', 'المنزل');
+
+    $customer->refresh();
+    expect($customer->city_id)->toBe($sanaa->id)
+        ->and($customer->district_id)->toBe($hamdan->id)
+        ->and($customer->current_address)->toBe('شارع حدة');
 });
