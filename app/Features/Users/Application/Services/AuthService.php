@@ -31,9 +31,9 @@ class AuthService
     /**
      * @return array{user: UserEntity, access_token: string, refresh_token: string, token_type: string, expires_in: int}
      */
-    public function login(LoginDTO $dto): array
+    public function login(LoginDTO $dto, ?string $ip = null): array
     {
-        return $this->loginUser->execute($dto);
+        return $this->loginUser->execute($dto, $ip);
     }
 
     public function logout(?int $accessTokenId, ?User $actor = null): void

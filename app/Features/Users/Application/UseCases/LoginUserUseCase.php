@@ -5,6 +5,7 @@ namespace App\Features\Users\Application\UseCases;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Audit\Infrastructure\Persistence\Models\ActivityLog;
 use App\Features\Users\Application\DTOs\LoginDTO;
+use App\Features\Users\Application\Services\AuthRateLimiter;
 use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
@@ -17,6 +18,7 @@ class LoginUserUseCase
         private readonly UserRepositoryInterface $users,
         private readonly TokenService $tokens,
         private readonly ActivityLogger $activity,
+        private readonly AuthRateLimiter $rateLimiter,
     ) {}
 
     /**
@@ -24,11 +26,29 @@ class LoginUserUseCase
      *
      * @throws ValidationException
      */
-    public function execute(LoginDTO $dto): array
+    public function execute(LoginDTO $dto, ?string $ip = null): array
     {
+        // Per phone number only: after the fixed number of failed
+        // attempts this phone waits a fixed duration (told exactly
+        // in the 429); everyone else — including the same shared
+        // network — keeps logging in normally.
+        $blocked = $this->rateLimiter->blocked(
+            'login', $dto->phone->value, AuthRateLimiter::LOGIN_MAX_FAILURES, 'تسجيل الدخول', $ip,
+        );
+        if ($blocked !== null) {
+            $exception = ValidationException::withMessages([
+                'phone' => [$blocked->getData(true)['message']],
+            ]);
+            $exception->response = $blocked;
+            throw $exception;
+        }
+
         $user = $this->users->findByCredentials($dto->phone, $dto->password);
 
         if ($user === null) {
+            $this->rateLimiter->recordFailure(
+                'login', $dto->phone->value, AuthRateLimiter::LOGIN_WINDOW_SECONDS, $ip,
+            );
             $this->logFailedAttempt($dto->phone->value, 'invalid_credentials');
 
             throw ValidationException::withMessages([
@@ -47,6 +67,12 @@ class LoginUserUseCase
                     : 'auth.account_pending_activation')],
             ]);
         }
+
+        // Correct credentials clear this phone's failure bucket.
+        // (Suspended / pending accounts above are NOT counted: their
+        // password was right, so they keep getting the explicit
+        // suspended/pending message instead of a wait.)
+        $this->rateLimiter->clear('login', $dto->phone->value);
 
         $userModel = User::query()->find($user->id);
 

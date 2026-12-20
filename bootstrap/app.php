@@ -12,6 +12,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -66,6 +67,23 @@ return Application::configure(basePath: dirname(__DIR__))
             $logForbidden($request);
 
             return null;
+        });
+
+        // Any 429 the API returns (including the wide per-IP ceilings
+        // that remain on machine/admin endpoints) carries the same
+        // contract as the per-phone auth limits: code, exact
+        // retry_after_seconds, plain Arabic message, Retry-After.
+        $exceptions->renderable(function (TooManyRequestsHttpException $e, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+            $retryAfter = max(1, (int) ($e->getHeaders()['Retry-After'] ?? 60));
+
+            return response()->json([
+                'message' => "حاولت مرات كثيرة في وقت قصير. انتظر {$retryAfter} ثانية ثم حاول مجدداً.",
+                'code' => 'too_many_attempts',
+                'retry_after_seconds' => $retryAfter,
+            ], 429)->header('Retry-After', (string) $retryAfter);
         });
 
         $exceptions->renderable(function (HttpException $e, Request $request) use ($logForbidden) {
