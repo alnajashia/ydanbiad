@@ -37,7 +37,7 @@ class VerifySmsGatewayKey
         if (SmsGatewaySetting::current()->connection_blocked) {
             return response()->json([
                 'message' => 'أوقف مدير النظام الاتصال بهذا التطبيق.',
-                'code' => 'sms_connection_blocked',
+                'code' => 'connection_blocked',
             ], 403);
         }
 

@@ -23,11 +23,11 @@ test('admin total stop blocks every sms app endpoint and heartbeat', function ()
 
     $headers = ['X-SMS-GATEWAY-KEY' => 'test-gateway-key'];
     $this->withHeaders($headers)->getJson('/api/sms-gateway/config')
-        ->assertForbidden()->assertJsonPath('code', 'sms_connection_blocked');
+        ->assertForbidden()->assertJsonPath('code', 'connection_blocked');
     $this->withHeaders($headers)->getJson('/api/sms-gateway/pending')
-        ->assertForbidden()->assertJsonPath('code', 'sms_connection_blocked');
+        ->assertForbidden()->assertJsonPath('code', 'connection_blocked');
     $this->withHeaders($headers)->postJson('/api/sms-gateway/1/report', ['status' => 'sent'])
-        ->assertForbidden()->assertJsonPath('code', 'sms_connection_blocked');
+        ->assertForbidden()->assertJsonPath('code', 'connection_blocked');
 
     expect($setting->refresh()->last_heartbeat_at->lt(now()->subMinutes(30)))->toBeTrue();
 });
