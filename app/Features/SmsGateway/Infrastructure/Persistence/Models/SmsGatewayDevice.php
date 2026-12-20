@@ -7,7 +7,6 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 /**
@@ -20,8 +19,10 @@ use Illuminate\Support\Str;
  * phone and extracts its model. Afterwards the admin controls this
  * phone alone: allow/block its connection, enable/disable sending,
  * force its SIM slot, reset its password or phone binding, or
- * delete it. Deletion is a soft-delete tombstone — the row remains
- * so the same account/phone can never silently come back.
+ * delete it. Deletion is permanent: the row is removed entirely,
+ * so its username (and bound phone UUID) are freed and the admin
+ * can immediately create a fresh account with the same username.
+ * Past messages keep only a snapshot of the device name.
  *
  * Sending requires approval: automatically at login when
  * `auto_allow` is on, otherwise after the admin approves the
@@ -33,7 +34,6 @@ use Illuminate\Support\Str;
  */
 class SmsGatewayDevice extends Model
 {
-    use SoftDeletes;
 
     protected $table = 'sms_gateway_devices';
 

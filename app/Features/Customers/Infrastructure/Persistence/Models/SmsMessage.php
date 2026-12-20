@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'shipment_id',
     'user_id',
     'gateway_device_id',
+    'gateway_device_name',
     'status',
     'attempts',
     'sim_slot_used',
@@ -64,11 +65,12 @@ class SmsMessage extends Model
 
     /**
      * The sender phone this message is assigned to / was claimed by.
-     * withTrashed so the admin log keeps showing the device name even
-     * after the device itself is deleted.
+     * Devices are deleted permanently, so after deletion this is
+     * null and the admin log falls back to the `gateway_device_name`
+     * snapshot taken when the device was deleted.
      */
     public function gatewayDevice(): BelongsTo
     {
-        return $this->belongsTo(SmsGatewayDevice::class, 'gateway_device_id')->withTrashed();
+        return $this->belongsTo(SmsGatewayDevice::class, 'gateway_device_id');
     }
 }

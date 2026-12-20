@@ -73,10 +73,6 @@ class SmsGatewayController extends Controller
             return $this->loginRequiredResponse();
         }
 
-        if ($device->trashed()) {
-            return $this->deviceDeletedResponse();
-        }
-
         if ($device->connection_blocked) {
             return $this->connectionBlockedResponse();
         }
@@ -101,9 +97,10 @@ class SmsGatewayController extends Controller
      * Log in with the device account the admin created.
      *
      * Wrong username or wrong password get one vague 401
-     * invalid_credentials. With correct credentials: a deleted
-     * account is refused (403 device_deleted), a connection-blocked
-     * device is refused (403 connection_blocked), and a phone whose
+     * invalid_credentials (a permanently deleted account is simply
+     * gone, so it lands here too). With correct credentials: a
+     * connection-blocked device is refused (403
+     * connection_blocked), and a phone whose
      * UUID differs from the bound one is refused (403
      * device_mismatch — the admin must reset the binding for a
      * replacement phone). The first login binds the UUID and stores
@@ -129,7 +126,7 @@ class SmsGatewayController extends Controller
             'platform' => ['nullable', 'string', 'max:50'],
         ]);
 
-        $device = SmsGatewayDevice::withTrashed()
+        $device = SmsGatewayDevice::query()
             ->where('username', mb_strtolower(trim($data['username'])))
             ->first();
 
@@ -140,10 +137,6 @@ class SmsGatewayController extends Controller
                 'message' => 'اسم المستخدم أو كلمة المرور غير صحيحة.',
                 'code' => 'invalid_credentials',
             ], 401);
-        }
-
-        if ($device->trashed()) {
-            return $this->deviceDeletedResponse();
         }
 
         if ($device->connection_blocked) {
@@ -400,7 +393,9 @@ class SmsGatewayController extends Controller
      *    device account first; nothing is auto-created here);
      *  - logged in but not yet allowed by the admin:
      *    403 device_pending_approval;
-     *  - deleted/blocked device: the existing 403 codes.
+     *  - blocked device: the existing 403 code. A permanently
+     *    deleted device no longer exists, so its old token/UUID
+     *    get device_login_required above.
      *
      * @return array{0: ?SmsGatewayDevice, 1: ?JsonResponse}
      */
@@ -416,10 +411,6 @@ class SmsGatewayController extends Controller
 
         if ($device === null) {
             return [null, $this->loginRequiredResponse()];
-        }
-
-        if ($device->trashed()) {
-            return [null, $this->deviceDeletedResponse()];
         }
 
         if ($device->connection_blocked) {
@@ -444,7 +435,7 @@ class SmsGatewayController extends Controller
 
     private function findDevice(string $uuid): ?SmsGatewayDevice
     {
-        return SmsGatewayDevice::withTrashed()
+        return SmsGatewayDevice::query()
             ->where('device_uuid', mb_substr(trim($uuid), 0, 64))
             ->first();
     }
@@ -517,15 +508,6 @@ class SmsGatewayController extends Controller
             $inner->whereNull('gateway_device_id')
                 ->orWhere('gateway_device_id', $deviceId);
         });
-    }
-
-    private function deviceDeletedResponse(): JsonResponse
-    {
-        return response()->json([
-            'message' => 'حذف مدير النظام هذا الجهاز، ولا يمكنه الاتصال مجدداً.',
-            'code' => 'device_deleted',
-            'status' => 'deleted',
-        ], 403);
     }
 
     private function connectionBlockedResponse(): JsonResponse

@@ -294,7 +294,7 @@ test('revoke blocks sending until the admin allows the device again', function (
         ->assertJsonPath('settings.enabled', false);
 });
 
-test('blocked or deleted device account cannot log in with correct credentials', function () {
+test('blocked device cannot log in, and a permanently deleted account is gone', function () {
     [$admin, $deviceId] = smsCreateAccount($this, 'sender1', true);
     $uuid = '11111111-2222-4333-8444-555555555509';
     smsAccountLogin($this, $uuid)->assertOk();
@@ -311,9 +311,21 @@ test('blocked or deleted device account cannot log in with correct credentials',
     Sanctum::actingAs($admin);
     $this->deleteJson("/api/admin/sms-gateway/devices/{$deviceId}")->assertOk();
 
+    // Permanent delete: the account no longer exists, so even the
+    // correct old credentials get the vague refusal — and the
+    // username is free for a fresh account.
+    expect(SmsGatewayDevice::query()->find($deviceId))->toBeNull();
+
     smsAccountLogin($this, $uuid)
-        ->assertForbidden()
-        ->assertJsonPath('code', 'device_deleted');
+        ->assertUnauthorized()
+        ->assertJsonPath('code', 'invalid_credentials');
+
+    Sanctum::actingAs($admin);
+    $this->postJson('/api/admin/sms-gateway/devices', [
+        'username' => 'sender1',
+        'password' => 'device-password',
+        'auto_allow' => true,
+    ])->assertCreated();
 });
 
 test('register and legacy requests never create or enable a device', function () {
