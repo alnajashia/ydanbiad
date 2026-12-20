@@ -227,11 +227,22 @@ test('devices claim only unassigned or own messages and pre-assigned test goes t
     $general = smsQueuedMessage(['body' => 'عامة']);
 
     Sanctum::actingAs($admin);
+    // No automatic text: the admin must write the test message.
+    $this->postJson("/api/admin/sms-gateway/devices/{$deviceB->id}/test", [
+        'phone' => '777123456',
+    ])->assertUnprocessable()->assertJsonValidationErrors('body');
+    $this->postJson("/api/admin/sms-gateway/devices/{$deviceB->id}/test", [
+        'phone' => '777123456',
+        'body' => '   ',
+    ])->assertUnprocessable()->assertJsonValidationErrors('body');
+
     $testId = $this->postJson("/api/admin/sms-gateway/devices/{$deviceB->id}/test", [
         'phone' => '777123456',
+        'body' => 'نص كتبه المدير بنفسه',
     ])->assertCreated()->json('sms.id');
 
-    expect(SmsMessage::query()->find($testId)->gateway_device_id)->toBe($deviceB->id);
+    expect(SmsMessage::query()->find($testId)->gateway_device_id)->toBe($deviceB->id)
+        ->and(SmsMessage::query()->find($testId)->body)->toBe('نص كتبه المدير بنفسه');
 
     // Device A claims the shared message, never B's test message.
     $claimedByA = $this->withHeaders(smsDeviceHeaders($uuidA, $tokenA))
