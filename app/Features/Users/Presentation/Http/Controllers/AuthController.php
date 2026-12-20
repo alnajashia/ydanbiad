@@ -5,6 +5,8 @@ namespace App\Features\Users\Presentation\Http\Controllers;
 use App\Features\Users\Application\DTOs\LoginDTO;
 use App\Features\Users\Application\DTOs\RegisterUserDTO;
 use App\Features\Users\Application\Services\AuthService;
+use App\Features\Users\Application\Services\RegistrationRateLimiter;
+use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Requests\LoginRequest;
 use App\Features\Users\Presentation\Http\Requests\RefreshTokenRequest;
@@ -18,11 +20,24 @@ class AuthController extends Controller
 {
     public function __construct(
         private readonly AuthService $authService,
+        private readonly RegistrationRateLimiter $registrationRateLimiter,
     ) {}
 
     public function register(RegisterRequest $request): JsonResponse
     {
         $validated = $request->validated();
+
+        // Checked only after validation passes, keyed by phone + IP,
+        // so typos never burn attempts and people sharing one network
+        // (carrier NAT / Wi-Fi) never block each other.
+        $limited = $this->registrationRateLimiter->checkRegister(
+            PhoneNumber::normalize((string) $validated['phone']),
+            $request->ip(),
+        );
+        if ($limited !== null) {
+            return $limited;
+        }
+
         $user = $this->authService->register(RegisterUserDTO::toDto($validated));
 
         return response()->json([

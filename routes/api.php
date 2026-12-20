@@ -67,7 +67,11 @@ use Illuminate\Support\Facades\Route;
 // submission; without a key, behaviour is unchanged, so legitimate
 // identical repeats (e.g. a second identical shipment) still work.
 // See App\Http\Middleware\EnsureIdempotency.
-Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:10,1', 'idempotent']);
+// Registration is rate-limited inside the controller, AFTER
+// validation and keyed by phone + IP (RegistrationRateLimiter):
+// a per-IP route throttle made everyone on a shared network
+// (carrier NAT / Wi-Fi) share one bucket and counted typos.
+Route::post('/register', [AuthController::class, 'register'])->middleware('idempotent');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:5,1');
 
@@ -92,7 +96,7 @@ Route::prefix('sms-gateway')
     });
 
 // Direct-to-Cloudflare-R2 presigned PUT upload (pre-registration; requires verified phone token)
-Route::post('/uploads/presign-registration', [DirectUploadController::class, 'presignRegistration'])->middleware('throttle:10,1');
+Route::post('/uploads/presign-registration', [DirectUploadController::class, 'presignRegistration']); // phone+IP limit in controller
 
 // Public reference data for registration & guest browsing (cities, branches, prices, parcel types)
 Route::prefix('customer/reference')->group(function () {
