@@ -49,6 +49,9 @@ use App\Features\Trips\Presentation\Http\Controllers\TripController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
 use App\Features\Users\Presentation\Http\Controllers\DirectUploadController;
+use App\Features\SmsGateway\Presentation\Http\Middleware\VerifySmsGatewayKey;
+use App\Features\SmsGateway\Presentation\Http\Controllers\SmsGatewayController;
+use App\Features\SmsGateway\Presentation\Http\Controllers\AdminSmsGatewayController;
 use App\Features\Users\Presentation\Http\Controllers\PasswordController;
 use App\Features\Users\Presentation\Http\Controllers\PhoneVerificationController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
@@ -76,6 +79,15 @@ Route::post('/auth/reset-password', [PasswordController::class, 'reset'])->middl
 Route::post('/auth/phone/send-code', [PhoneVerificationController::class, 'sendCode'])->middleware('throttle:5,1');
 Route::post('/auth/phone/verify', [PhoneVerificationController::class, 'verifyCode'])->middleware('throttle:10,1');
 
+// Self-hosted Android SMS Gateway ("يد بيد SMS Sender") — protected by X-SMS-GATEWAY-KEY
+Route::prefix('sms-gateway')
+    ->middleware([VerifySmsGatewayKey::class, 'throttle:60,1'])
+    ->group(function () {
+        Route::get('/config', [SmsGatewayController::class, 'config']);
+        Route::get('/pending', [SmsGatewayController::class, 'pending']);
+        Route::post('/{id}/report', [SmsGatewayController::class, 'report'])->whereNumber('id');
+    });
+
 // Direct-to-Cloudflare-R2 presigned PUT upload (pre-registration; requires verified phone token)
 Route::post('/uploads/presign-registration', [DirectUploadController::class, 'presignRegistration'])->middleware('throttle:10,1');
 
@@ -100,6 +112,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/me/password', [PasswordController::class, 'change']);
         // Direct-to-Cloudflare-R2 presigned PUT upload for authenticated staff/users
         Route::post('/uploads/presign', [DirectUploadController::class, 'presignAuthenticated'])->middleware('throttle:20,1');
+
+        // Admin SMS Gateway controls (SIM 1/2 selection, lock override, logs, test SMS)
+        Route::prefix('admin/sms-gateway')->group(function () {
+            Route::get('/settings', [AdminSmsGatewayController::class, 'settings']);
+            Route::patch('/settings', [AdminSmsGatewayController::class, 'updateSettings']);
+            Route::get('/messages', [AdminSmsGatewayController::class, 'messages']);
+            Route::post('/test', [AdminSmsGatewayController::class, 'sendTest']);
+            Route::post('/messages/{id}/retry', [AdminSmsGatewayController::class, 'retry'])->whereNumber('id');
+        });
 
         // Admin user management
         Route::group([], function () {
