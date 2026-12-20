@@ -49,7 +49,17 @@ return new class extends Migration
 
     private function dropIndex(string $driver, string $index): void
     {
-        if ($driver === 'pgsql' || $driver === 'sqlite') {
+        if ($driver === 'pgsql') {
+            // On PostgreSQL Laravel creates unique() as a CONSTRAINT
+            // backed by an index, and DROP INDEX on it fails with
+            // "cannot drop index ... because constraint ... requires
+            // it" — which aborted migrate (and therefore the whole
+            // container boot on CranL, since the entrypoint runs
+            // migrate before nginx). Drop the constraint first,
+            // then any plain index left behind.
+            DB::statement("ALTER TABLE users DROP CONSTRAINT IF EXISTS {$index}");
+            DB::statement("DROP INDEX IF EXISTS {$index}");
+        } elseif ($driver === 'sqlite') {
             DB::statement("DROP INDEX IF EXISTS {$index}");
         } elseif ($driver === 'mysql') {
             $exists = DB::selectOne(
