@@ -2,6 +2,7 @@
 
 namespace App\Features\SmsGateway\Presentation\Http\Middleware;
 
+use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewaySetting;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,6 +29,16 @@ class VerifySmsGatewayKey
             return response()->json([
                 'message' => 'Invalid SMS Gateway key.',
             ], 401);
+        }
+
+        // Total stop ordered by the system admin: the app cannot connect,
+        // fetch messages, report results, or even refresh its heartbeat,
+        // exactly as if it did not exist, until the admin allows it again.
+        if (SmsGatewaySetting::current()->connection_blocked) {
+            return response()->json([
+                'message' => 'أوقف مدير النظام الاتصال بهذا التطبيق.',
+                'code' => 'sms_connection_blocked',
+            ], 403);
         }
 
         return $next($request);

@@ -16,6 +16,7 @@ class SmsGatewaySetting extends Model
 
     protected $fillable = [
         'enabled',
+        'connection_blocked',
         'preferred_sim_slot',
         'lock_sim_selection',
         'poll_interval_seconds',
@@ -32,6 +33,7 @@ class SmsGatewaySetting extends Model
     {
         return [
             'enabled' => 'boolean',
+            'connection_blocked' => 'boolean',
             'preferred_sim_slot' => 'integer',
             'lock_sim_selection' => 'boolean',
             'poll_interval_seconds' => 'integer',
@@ -53,6 +55,7 @@ class SmsGatewaySetting extends Model
 
         return self::query()->create([
             'enabled' => true,
+            'connection_blocked' => false,
             'preferred_sim_slot' => $defaultSim,
             'lock_sim_selection' => (bool) config('services.sms_gateway.lock_sim', false),
             'poll_interval_seconds' => 5,
@@ -69,6 +72,7 @@ class SmsGatewaySetting extends Model
     {
         return [
             'enabled' => $this->enabled,
+            'connection_blocked' => $this->connection_blocked,
             'preferred_sim_slot' => $this->preferred_sim_slot,
             'lock_sim_selection' => $this->lock_sim_selection,
             'poll_interval_seconds' => $this->poll_interval_seconds,
