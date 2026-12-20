@@ -6,6 +6,7 @@ use App\Features\Employees\Application\UseCases\ListBranchManagerCouriersUseCase
 use App\Features\Employees\Application\UseCases\ListBranchManagerDriversUseCase;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * Branch-manager console rosters: active couriers for the assignment
@@ -20,13 +21,13 @@ class BranchManagerRosterController extends Controller
         private readonly ListBranchManagerDriversUseCase $listDrivers,
     ) {}
 
-    public function couriers(): JsonResponse
+    public function couriers(Request $request): JsonResponse
     {
-        return response()->json(['couriers' => $this->listCouriers->execute()]);
+        return response()->json(['couriers' => $this->listCouriers->execute($request->user())]);
     }
 
-    public function drivers(): JsonResponse
+    public function drivers(Request $request): JsonResponse
     {
-        return response()->json(['drivers' => $this->listDrivers->execute()]);
+        return response()->json(['drivers' => $this->listDrivers->execute($request->user())]);
     }
 }

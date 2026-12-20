@@ -2,9 +2,9 @@
 
 namespace App\Features\Employees\Application\UseCases;
 
+use App\Features\Employees\Application\Support\BranchRoster;
 use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
 use App\Features\Users\Domain\Enums\UserRole;
-use App\Features\Users\Domain\Enums\UserStatus;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 
 /**
@@ -12,20 +12,19 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
  * 2026-12-17): the form must never ask for raw driver or vehicle
  * IDs, so the console picks a driver by name and phone and then one
  * of that driver's vehicles, embedded here with its status so
- * unavailable vehicles can be shown disabled.
+ * unavailable vehicles can be shown disabled. Membership follows
+ * the employee job as well as the account role, scoped to the
+ * actor's branch (see BranchRoster) — a «سائق» added from the
+ * employees page always appears here.
  */
 class ListBranchManagerDriversUseCase
 {
     /**
      * @return list<array{id: int, full_name: string, phone: string, vehicles: list<array{id: int, type: string, model: string, plate_number: string, status: string}>}>
      */
-    public function execute(): array
+    public function execute(?User $actor = null): array
     {
-        $drivers = User::query()
-            ->where('role', UserRole::Driver->value)
-            ->where('status', UserStatus::Active->value)
-            ->orderBy('full_name')
-            ->get(['id', 'full_name', 'phone']);
+        $drivers = BranchRoster::activeStaffForRole(UserRole::Driver, $actor);
 
         $vehiclesByDriver = Vehicle::query()
             ->whereIn('user_id', $drivers->pluck('id'))

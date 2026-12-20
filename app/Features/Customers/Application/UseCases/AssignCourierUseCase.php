@@ -8,6 +8,7 @@ use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Employees\Domain\Repositories\EmployeeRepositoryInterface;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -43,6 +44,14 @@ class AssignCourierUseCase
         $actorBranchId = $this->authorize($actor, $shipment, $kind);
 
         $courier = User::query()->find($courierUserId);
+
+        // The job is the source of truth: an employee whose job is
+        // «موصل» is assignable even if his account role lagged behind
+        // (sync heals the role so his courier app agrees too).
+        if ($courier !== null && $courier->role !== UserRole::Courier) {
+            JobRoleResolver::syncUserRoleFromJob($courier);
+            $courier->refresh();
+        }
 
         if ($courier === null || $courier->role !== UserRole::Courier) {
             throw ValidationException::withMessages([

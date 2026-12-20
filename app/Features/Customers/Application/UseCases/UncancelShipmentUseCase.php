@@ -46,7 +46,7 @@ class UncancelShipmentUseCase
 
             $shipment->trackingEvents()->create([
                 'status' => $restored->value,
-                'title' => 'ألغي إلغاء الشحنة',
+                'title' => 'أقرت الشحنة',
                 'description' => 'عادت الشحنة إلى حالتها السابقة: '.$restored->label().'.',
                 'occurred_at' => now(),
             ]);
