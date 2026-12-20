@@ -79,7 +79,11 @@ class StoreCustomerShipmentRequest extends FormRequest
             'parcels.*.type_code' => ['required_without:parcels.*.type', 'string', 'max:50'],
             'parcels.*.description' => ['nullable', 'string', 'max:1000'],
             'parcels.*.item_count' => ['sometimes', 'integer', 'min:1', 'max:999'],
-            'parcels.*.weight' => ['sometimes', 'numeric', 'min:0.1', 'max:5000'],
+            // Accepted for older clients but IGNORED: the customer
+            // never enters the actual weight. It is recorded later
+            // by the courier / branch employee at receipt, and only
+            // then is the price calculated.
+            'parcels.*.weight' => ['sometimes', 'nullable', 'numeric', 'min:0.1', 'max:5000'],
             'parcels.*.is_fragile' => ['sometimes', 'boolean'],
             'parcels.*.has_chemicals' => ['sometimes', 'boolean'],
         ];

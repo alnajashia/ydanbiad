@@ -46,7 +46,19 @@ function createShipmentForTotal(User $customer, Branch $sender, Branch $receiver
         ],
     ])->assertCreated();
 
-    return (float) $response->json('shipment.total_price');
+    // Creation never prices: no sender branch, weight or price until
+    // the actual weight is recorded by staff.
+    expect($response->json('shipment.total_weight'))->toBeNull()
+        ->and($response->json('shipment.total_price'))->toBeNull()
+        ->and($response->json('shipment.sender_branch'))->toBeNull();
+
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $weighed = test()->postJson(
+        '/api/shipments/'.$response->json('shipment.id').'/actual-weight',
+        ['actual_weight' => $weight],
+    )->assertOk();
+
+    return (float) $weighed->json('shipment.total_price');
 }
 
 test('an admin can create, list, show, update, and delete a shipping price', function () {

@@ -51,9 +51,12 @@ beforeEach(function () {
     Sanctum::actingAs($this->user);
 });
 
-test('the sender edits his shipment while it is still with him and the price recalculates', function () {
+test('the sender edits his shipment while it is still with him, still without branch, weight or price', function () {
     $shipment = statusActionsShipment();
-    $oldPrice = (float) $shipment->total_price;
+    expect($shipment->sender_branch_id)->toBeNull()
+        ->and($shipment->total_weight)->toBeNull()
+        ->and($shipment->total_price)->toBeNull()
+        ->and($shipment->pickup_branch_name)->toBeNull();
 
     $this->putJson("/api/customer/shipments/{$shipment->id}", statusActionsPayload([
         'recipient_name' => 'سارة خالد',
@@ -73,9 +76,11 @@ test('the sender edits his shipment while it is still with him and the price rec
         ->assertJsonPath('shipment.tracking_number', $shipment->tracking_number);
 
     $shipment->refresh();
-    expect((float) $shipment->total_weight)->toBe(8.0)
-        ->and((float) $shipment->total_price)->toBeGreaterThan($oldPrice)
-        ->and($shipment->parcels)->toHaveCount(1);
+    expect($shipment->sender_branch_id)->toBeNull()
+        ->and($shipment->total_weight)->toBeNull()
+        ->and($shipment->total_price)->toBeNull()
+        ->and($shipment->parcels)->toHaveCount(1)
+        ->and($shipment->parcels->first()->weight)->toBeNull();
 });
 
 test('the sender deletes his shipment while it is still with him', function () {

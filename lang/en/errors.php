@@ -36,6 +36,7 @@ return [
     'code_too_many_attempts' => 'Too many incorrect attempts. Please request a new code.',
     'code_invalid' => 'The verification code is invalid.',
     'shipment_already_handed_or_closed' => 'This shipment has already been handed over or closed.',
+    'shipment_weight_locked' => 'The weight of this shipment can no longer be changed after it leaves the source branch.',
     'vehicle_assigned_active_trip' => 'This vehicle is assigned to an active trip and cannot be deleted.',
     'vehicle_type_in_use' => 'This vehicle type is in use and cannot be deleted.',
     'holiday_already_exists' => 'A holiday already exists on this date.',

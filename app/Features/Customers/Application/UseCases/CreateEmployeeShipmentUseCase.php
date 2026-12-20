@@ -13,8 +13,8 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
  * customer at the counter and creates the shipment on their behalf
  * (the designs' 7-step in-branch wizard). The customer must already
  * exist; the creation itself is delegated to the shared
- * CreateCustomerShipmentUseCase path, so the price, the pickup
- * verification code and the customer notification are identical to
+ * CreateCustomerShipmentUseCase path, so the pickup verification
+ * code and the customer notification are identical to
  * what the customer's own app flow would produce. The serving
  * employee is recorded on the shipment (created_by_employee_id).
  */

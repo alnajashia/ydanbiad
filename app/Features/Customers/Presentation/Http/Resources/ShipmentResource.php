@@ -68,8 +68,10 @@ class ShipmentResource extends JsonResource
             'pickup_latitude' => $this->pickup_latitude,
             'pickup_longitude' => $this->pickup_longitude,
             'notes' => $this->notes,
-            'total_weight' => (float) $this->total_weight,
-            'total_price' => (float) $this->total_price,
+            // Null until the actual weight is recorded at pickup /
+            // branch receipt — never an invented 0 or estimate.
+            'total_weight' => $this->total_weight !== null ? (float) $this->total_weight : null,
+            'total_price' => $this->total_price !== null ? (float) $this->total_price : null,
             'parcels_count' => $this->whenLoaded('parcels', fn () => $this->parcels->count(), $this->parcels_count ?? 0),
             'is_favorite' => (bool) $this->is_favorite,
             'expected_delivery_at' => $this->expected_delivery_at?->toAtomString(),

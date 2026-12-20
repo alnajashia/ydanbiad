@@ -5,13 +5,10 @@ namespace App\Features\Customers\Application\UseCases;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
 use App\Features\Customers\Application\Services\PickupLocationService;
-use App\Features\Customers\Application\Services\ShipmentPricingService;
-use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
-use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,15 +17,14 @@ use Illuminate\Validation\ValidationException;
  * Sender edits their shipment while it is still with them
  * (awaiting_pickup — بانتظار مندوب استلام الشحنة). Once the courier
  * collects it, the shipment can no longer be edited. The edit takes
- * the same payload as creation; parcels are replaced wholesale and
- * the price is recalculated with the same pricing service, so an
- * edit can never drift from what creation would have charged.
+ * the same payload as creation and parcels are replaced wholesale.
+ * Like creation, an edit assigns no sender branch, no actual weight
+ * and no price — those exist only after physical receipt.
  * Tracking number, pickup code and status are untouched.
  */
 class UpdateCustomerShipmentUseCase
 {
     public function __construct(
-        private readonly ShipmentPricingService $pricing,
         private readonly PickupLocationService $pickupLocation,
         private readonly ActivityLogger $activity,
     ) {}
@@ -52,29 +48,16 @@ class UpdateCustomerShipmentUseCase
 
             $pickup = $this->pickupLocation->resolve($dto, $shipment->customer);
 
-            $shippingPrice = ($pickup['source_city_id'] !== null && $receiverBranch)
-                ? ShippingPrice::query()
-                    ->where('source_city_id', $pickup['source_city_id'])
-                    ->where('destination_city_id', $receiverBranch->city_id)
-                    ->first()
-                : null;
-
-            $totalWeight = 0.0;
-            foreach ($dto->parcels as $parcelDto) {
-                $totalWeight += $parcelDto->weight * $parcelDto->itemCount;
-            }
-
-            $homePickup = $dto->pickupMethod !== PickupMethod::BranchDropoff;
-            $totalPrice = $this->pricing->calculate($shippingPrice, $pickup['pickup_fee'], $totalWeight, $homePickup)->total;
-
             $shipment->update([
                 'recipient_name' => $dto->recipientName,
                 'recipient_phone' => $dto->recipientPhone,
                 'recipient_alt_phone' => $dto->recipientAltPhone,
+                // Still pre-receipt: no sender branch, weight or price.
+                'sender_branch_id' => null,
                 'pickup_city_id' => $pickup['pickup_city_id'],
                 'pickup_district_id' => $pickup['pickup_district_id'],
                 'receiver_branch_id' => $receiverBranch?->id,
-                'pickup_branch_name' => $dto->pickupBranchName ?? $receiverBranch?->name,
+                'pickup_branch_name' => null,
                 'pickup_method' => $dto->pickupMethod,
                 'pickup_person' => $dto->pickupPerson,
                 'pickup_address' => $dto->pickupAddress,
@@ -82,9 +65,9 @@ class UpdateCustomerShipmentUseCase
                 'pickup_latitude' => $dto->pickupLatitude,
                 'pickup_longitude' => $dto->pickupLongitude,
                 'notes' => $dto->notes,
-                'price_id' => $shippingPrice?->id,
-                'total_weight' => round($totalWeight, 2),
-                'total_price' => round($totalPrice, 2),
+                'price_id' => null,
+                'total_weight' => null,
+                'total_price' => null,
             ]);
 
             $shipment->parcels()->delete();
@@ -96,7 +79,7 @@ class UpdateCustomerShipmentUseCase
                     'type_code' => $parcelDto->typeCode,
                     'description' => $parcelDto->description,
                     'item_count' => $parcelDto->itemCount,
-                    'weight' => $parcelDto->weight,
+                    'weight' => null,
                     'is_fragile' => $parcelDto->isFragile,
                     'has_chemicals' => $parcelDto->hasChemicals,
                     'sensitivity_level' => $sensitivity,

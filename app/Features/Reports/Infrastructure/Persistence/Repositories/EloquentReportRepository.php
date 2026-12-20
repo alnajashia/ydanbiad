@@ -65,7 +65,8 @@ class EloquentReportRepository implements ReportRepositoryInterface
      * Attribution rules: "sent" counts at the sender branch; "received",
      * "delivered", "in progress" and revenue count at the receiver
      * branch. Revenue follows the system-wide definition (sum of
-     * total_price over non-cancelled shipments). In progress = received
+     * total_price over non-cancelled shipments; pre-receipt shipments
+     * have no price yet and contribute nothing). In progress = received
      * shipments in a non-terminal status (not delivered/cancelled).
      * Active employees = employee profiles at the branch
      * whose user account is active.

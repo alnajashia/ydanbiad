@@ -8,7 +8,11 @@ final readonly class CreateParcelDTO
         public string $typeCode,
         public ?string $description = null,
         public int $itemCount = 1,
-        public float $weight = 1.0,
+        // Actual weight is unknown at creation: the customer never
+        // enters it. It is recorded later by the courier / branch
+        // employee who physically receives the shipment, so a weight
+        // sent by an older client is ignored, never stored.
+        public ?float $weight = null,
         public bool $isFragile = false,
         public bool $hasChemicals = false,
     ) {}
@@ -22,7 +26,7 @@ final readonly class CreateParcelDTO
             typeCode: $data['type'] ?? $data['type_code'] ?? 'documents',
             description: $data['description'] ?? null,
             itemCount: max(1, (int) ($data['item_count'] ?? 1)),
-            weight: max(0.1, (float) ($data['weight'] ?? 1.0)),
+            weight: null,
             isFragile: (bool) ($data['is_fragile'] ?? false),
             hasChemicals: (bool) ($data['has_chemicals'] ?? false),
         );

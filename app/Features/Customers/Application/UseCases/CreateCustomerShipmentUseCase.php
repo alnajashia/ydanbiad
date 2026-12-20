@@ -4,8 +4,6 @@ namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Customers\Application\DTOs\CreateShipmentDTO;
 use App\Features\Customers\Application\Services\PickupLocationService;
-use App\Features\Customers\Application\Services\ShipmentPricingService;
-use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
@@ -14,7 +12,6 @@ use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Infrastructure\Persistence\Models\CustomerNotification;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
-use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +21,6 @@ class CreateCustomerShipmentUseCase
 {
     public function __construct(
         private readonly CustomerRepositoryInterface $customers,
-        private readonly ShipmentPricingService $pricing,
         private readonly PickupLocationService $pickupLocation,
     ) {}
 
@@ -39,7 +35,7 @@ class CreateCustomerShipmentUseCase
      * Create a shipment for an explicit customer record. This is the single
      * creation path for the whole system: the customer app flow above and
      * the branch-employee flow (a walk-in customer served at the counter)
-     * both end up here, so pricing, the pickup verification code and the
+     * both end up here, so the pickup verification code and the
      * customer notification can never drift apart. The sender user is the
      * customer's own account — its phone receives the pickup code and its
      * id receives the notification — while $createdByEmployeeId records
@@ -62,26 +58,14 @@ class CreateCustomerShipmentUseCase
                     : null);
 
             $customer = Customer::query()->find($customerId);
+            // Pickup city/district only: they decide which branches see
+            // the shipment in the pickup queue. No sender branch, no
+            // actual weight and no price at creation — the customer
+            // never enters a weight, so any weight/price shown now
+            // would be invented. The courier or branch employee who
+            // physically receives the shipment records the actual
+            // weight, and only then is the price calculated.
             $pickup = $this->pickupLocation->resolve($dto, $customer);
-
-            $shippingPrice = ($pickup['source_city_id'] !== null && $receiverBranch)
-                ? ShippingPrice::query()
-                    ->where('source_city_id', $pickup['source_city_id'])
-                    ->where('destination_city_id', $receiverBranch->city_id)
-                    ->first()
-                : null;
-
-            $totalWeight = 0.0;
-            foreach ($dto->parcels as $parcelDto) {
-                $totalWeight += $parcelDto->weight * $parcelDto->itemCount;
-            }
-
-            // Home pickup (registered or another address) adds the
-            // intra-city pickup fee from the pickup district/city;
-            // branch dropoff charges transport only.
-            $homePickup = $dto->pickupMethod !== PickupMethod::BranchDropoff;
-
-            $totalPrice = $this->pricing->calculate($shippingPrice, $pickup['pickup_fee'], $totalWeight, $homePickup)->total;
 
             $shipment = Shipment::create([
                 'tracking_number' => $this->generateTrackingNumber(),
@@ -95,7 +79,9 @@ class CreateCustomerShipmentUseCase
                 'pickup_city_id' => $pickup['pickup_city_id'],
                 'pickup_district_id' => $pickup['pickup_district_id'],
                 'receiver_branch_id' => $receiverBranch?->id,
-                'pickup_branch_name' => $dto->pickupBranchName ?? $receiverBranch?->name,
+                // Never the receiver branch's name: that made the
+                // destination branch look like the sender branch.
+                'pickup_branch_name' => null,
                 'pickup_method' => $dto->pickupMethod,
                 'pickup_person' => $dto->pickupPerson,
                 'pickup_address' => $dto->pickupAddress,
@@ -103,9 +89,9 @@ class CreateCustomerShipmentUseCase
                 'pickup_latitude' => $dto->pickupLatitude,
                 'pickup_longitude' => $dto->pickupLongitude,
                 'notes' => $dto->notes,
-                'price_id' => $shippingPrice?->id,
-                'total_weight' => round($totalWeight, 2),
-                'total_price' => round($totalPrice, 2),
+                'price_id' => null,
+                'total_weight' => null,
+                'total_price' => null,
                 'expected_delivery_at' => now()->addDays(2),
             ]);
 
@@ -118,7 +104,7 @@ class CreateCustomerShipmentUseCase
                     'type_code' => $parcelDto->typeCode,
                     'description' => $parcelDto->description,
                     'item_count' => $parcelDto->itemCount,
-                    'weight' => $parcelDto->weight,
+                    'weight' => null,
                     'is_fragile' => $parcelDto->isFragile,
                     'has_chemicals' => $parcelDto->hasChemicals,
                     'sensitivity_level' => $sensitivity,

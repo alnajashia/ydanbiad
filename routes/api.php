@@ -324,6 +324,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // Shipment custody handovers (branch employee receives at branch / final delivery)
         Route::group([], function () {
             Route::post('/shipments/{shipment}/verify-branch-handover', [ShipmentCustodyController::class, 'verifyBranchHandover'])->middleware(['permission:shipments.custody', 'throttle:10,1']);
+            // Actual weight entry at the branch (price calculated from
+            // it); weighing never assigns the sender branch.
+            Route::post('/shipments/{shipment}/actual-weight', [ShipmentCustodyController::class, 'recordActualWeight'])->middleware('permission:shipments.custody');
         });
         Route::group([], function () {
             Route::post('/shipments/{shipment}/verify-delivery', [ShipmentCustodyController::class, 'verifyDelivery'])->middleware(['permission:shipments.deliver', 'throttle:10,1']);

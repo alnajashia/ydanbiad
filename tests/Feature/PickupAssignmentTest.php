@@ -73,34 +73,56 @@ test('branches table no longer has delivery_price', function () {
         ->and(Schema::hasColumn('shipments', 'pickup_assigned_branch_id'))->toBeTrue();
 });
 
-test('creation leaves sender branch unassigned and charges district fee', function () {
+test('creation leaves sender branch, weight and price unassigned; district fee applies at weighing', function () {
     $world = pickupWorld();
     Sanctum::actingAs(User::factory()->create());
 
-    // 200/kg × 2kg + district fee 400 = 800, even if an old client
-    // still sends sender_branch_id.
+    // Even if an old client still sends sender_branch_id and a parcel
+    // weight, creation assigns no sender branch, no weight, no price.
     $created = $this->postJson('/api/customer/shipments', pickupPayload($world, [
         'sender_branch_id' => $world['branchA']->id,
     ]))->assertCreated()->json('shipment');
 
-    expect((float) $created['total_price'])->toBe(800.0)
+    expect($created['total_weight'])->toBeNull()
+        ->and($created['total_price'])->toBeNull()
+        ->and($created['sender_branch'])->toBeNull()
+        ->and($created['pickup_branch_name'])->toBeNull()
         ->and($created['pickup_city_id'])->toBe($world['taiz']->id)
         ->and($created['pickup_district_id'])->toBe($world['qahirah']->id);
 
     $shipment = Shipment::query()->findOrFail($created['id']);
-    expect($shipment->sender_branch_id)->toBeNull();
+    expect($shipment->sender_branch_id)->toBeNull()
+        ->and($shipment->total_weight)->toBeNull()
+        ->and($shipment->total_price)->toBeNull()
+        ->and($shipment->parcels->first()->weight)->toBeNull();
+
+    // Once the actual weight is recorded: 200/kg × 2kg + district
+    // fee 400 = 800.
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $weighed = $this->postJson("/api/shipments/{$created['id']}/actual-weight", [
+        'actual_weight' => 2.0,
+    ])->assertOk()->json('shipment');
+    expect((float) $weighed['total_weight'])->toBe(2.0)
+        ->and((float) $weighed['total_price'])->toBe(800.0)
+        ->and($shipment->fresh()->sender_branch_id)->toBeNull();
 });
 
 test('pickup fee falls back to city price for a district without price or branch', function () {
     $world = pickupWorld();
     Sanctum::actingAs(User::factory()->create());
 
-    // صبر الموادم: no branch, no district price → Taiz city price 700.
+    // صبر الموادم: no branch, no district price → Taiz city price 700,
+    // applied when the actual weight is recorded (200 × 2 + 700).
     $created = $this->postJson('/api/customer/shipments', pickupPayload($world, [
         'pickup_district_id' => $world['saber']->id,
     ]))->assertCreated()->json('shipment');
 
-    expect((float) $created['total_price'])->toBe(1100.0);
+    expect($created['total_price'])->toBeNull();
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $weighed = $this->postJson("/api/shipments/{$created['id']}/actual-weight", [
+        'actual_weight' => 2.0,
+    ])->assertOk()->json('shipment');
+    expect((float) $weighed['total_price'])->toBe(1100.0);
 });
 
 test('another_address requires pickup city and district, slot and date optional', function () {
@@ -121,9 +143,16 @@ test('another_address requires pickup city and district, slot and date optional'
         'pickup_date' => null,
     ]))->assertCreated()->json('shipment');
 
-    // Transport only, source city unknown → 500 fallback × 2kg.
-    expect((float) $created['total_price'])->toBe(1000.0)
+    // No weight or price at creation; weighed later with the source
+    // city unknown → 500 fallback × 2kg, transport only.
+    expect($created['total_weight'])->toBeNull()
+        ->and($created['total_price'])->toBeNull()
         ->and($created['schedule'] ?? null)->toBeNull();
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $weighed = $this->postJson("/api/shipments/{$created['id']}/actual-weight", [
+        'actual_weight' => 2.0,
+    ])->assertOk()->json('shipment');
+    expect((float) $weighed['total_price'])->toBe(1000.0);
 });
 
 test('dropoff pricing uses the sender registered city', function () {
@@ -143,8 +172,14 @@ test('dropoff pricing uses the sender registered city', function () {
         'pickup_date' => null,
     ]))->assertCreated()->json('shipment');
 
-    // Taiz→Aden 200 × 2kg, no pickup fee.
-    expect((float) $created['total_price'])->toBe(400.0);
+    // No price at creation; weighed later: Taiz→Aden 200 × 2kg,
+    // no pickup fee for dropoff.
+    expect($created['total_price'])->toBeNull();
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $weighed = $this->postJson("/api/shipments/{$created['id']}/actual-weight", [
+        'actual_weight' => 2.0,
+    ])->assertOk()->json('shipment');
+    expect((float) $weighed['total_price'])->toBe(400.0);
 });
 
 test('current_address derives pickup location from the registered profile', function () {
@@ -165,7 +200,13 @@ test('current_address derives pickup location from the registered profile', func
 
     expect($created['pickup_city_id'])->toBe($world['taiz']->id)
         ->and($created['pickup_district_id'])->toBe($world['qahirah']->id)
-        ->and((float) $created['total_price'])->toBe(800.0);
+        ->and($created['total_weight'])->toBeNull()
+        ->and($created['total_price'])->toBeNull();
+    Sanctum::actingAs(User::factory()->admin()->create());
+    $weighed = $this->postJson("/api/shipments/{$created['id']}/actual-weight", [
+        'actual_weight' => 2.0,
+    ])->assertOk()->json('shipment');
+    expect((float) $weighed['total_price'])->toBe(800.0);
 });
 
 test('queue shows the shipment to district branches and first claim wins with courier SMS', function () {
