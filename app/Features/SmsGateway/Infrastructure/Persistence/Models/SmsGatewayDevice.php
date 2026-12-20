@@ -3,20 +3,33 @@
 namespace App\Features\SmsGateway\Infrastructure\Persistence\Models;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 /**
- * One phone running the "يد بيد SMS Sender" Android gateway app.
+ * One sender phone running the "يد بيد SMS Sender" Android gateway
+ * app, represented by the account the admin created for it
+ * (username + hashed password, like an employee account).
  *
- * The app generates a stable `device_uuid` once and sends it as the
- * X-SMS-DEVICE-ID header (and in the register payload); the first
- * contact auto-creates this row with defaults copied from the global
- * SmsGatewaySetting. Afterwards the admin controls this phone alone:
- * enable/disable sending, block its connection entirely, force its
- * SIM slot, or delete it. Deletion is a soft-delete tombstone — the
- * row remains so the same device_uuid can never re-register.
+ * The account starts unbound: `device_uuid` and `name` (the real
+ * phone model) are empty until the first in-app login binds the
+ * phone and extracts its model. Afterwards the admin controls this
+ * phone alone: allow/block its connection, enable/disable sending,
+ * force its SIM slot, reset its password or phone binding, or
+ * delete it. Deletion is a soft-delete tombstone — the row remains
+ * so the same account/phone can never silently come back.
+ *
+ * Sending requires approval: automatically at login when
+ * `auto_allow` is on, otherwise after the admin approves the
+ * device (`approved_at`/`approved_by`). Login also issues a random
+ * device token (only its SHA-256 hash is stored) that the app must
+ * send as X-SMS-DEVICE-TOKEN on every poll/report, and stamps
+ * `last_login_at`. Until allowed, effective settings report
+ * enabled = false.
  */
 class SmsGatewayDevice extends Model
 {
@@ -37,7 +50,21 @@ class SmsGatewayDevice extends Model
         'app_version',
         'platform',
         'last_heartbeat_at',
+        'username',
+        'password_hash',
+        'auto_allow',
+        'approved_at',
+        'approved_by',
+        'device_token_hash',
+        'last_login_at',
     ];
+
+    /**
+     * Password and device-token hashes must never leave the server.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['password_hash', 'device_token_hash'];
 
     /**
      * @return array<string, string>
@@ -53,12 +80,71 @@ class SmsGatewayDevice extends Model
             'send_delay_ms' => 'integer',
             'available_sims' => 'array',
             'last_heartbeat_at' => 'datetime',
+            'auto_allow' => 'boolean',
+            'approved_at' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
     }
 
     public function messages(): HasMany
     {
         return $this->hasMany(SmsMessage::class, 'gateway_device_id');
+    }
+
+    /**
+     * Admin who approved this device.
+     */
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->approved_at !== null;
+    }
+
+    /**
+     * Lifecycle shown to the admin and the app: blocked (connection
+     * cut by the admin) wins over not_logged_in (account created,
+     * phone has not logged in / not bound yet), which wins over
+     * approved (allowed to send) and pending_approval (logged in,
+     * still waiting for the admin to allow it).
+     */
+    public function approvalStatus(): string
+    {
+        if ($this->connection_blocked) {
+            return 'blocked';
+        }
+
+        if ($this->device_uuid === null || $this->last_login_at === null) {
+            return 'not_logged_in';
+        }
+
+        return $this->isApproved() ? 'approved' : 'pending_approval';
+    }
+
+    /**
+     * Issue a fresh random device token: store only its SHA-256
+     * hash and return the plaintext once, for the login response.
+     * Any previously issued token stops working immediately.
+     */
+    public function issueDeviceToken(): string
+    {
+        $token = Str::random(64);
+        $this->device_token_hash = hash('sha256', $token);
+        $this->save();
+
+        return $token;
+    }
+
+    public function matchesDeviceToken(?string $token): bool
+    {
+        if ($token === null || $token === '' || $this->device_token_hash === null) {
+            return false;
+        }
+
+        return hash_equals($this->device_token_hash, hash('sha256', $token));
     }
 
     /**
@@ -85,8 +171,11 @@ class SmsGatewayDevice extends Model
     public function effectiveSettings(SmsGatewaySetting $global): array
     {
         return [
+            // Sending requires BOTH switches on, no block, and an
+            // approved login — a pending device never sends.
             'enabled' => $global->enabled
                 && $this->enabled
+                && $this->isApproved()
                 && ! $global->connection_blocked
                 && ! $this->connection_blocked,
             'connection_blocked' => $global->connection_blocked || $this->connection_blocked,
@@ -120,6 +209,16 @@ class SmsGatewayDevice extends Model
             'platform' => $this->platform,
             'last_heartbeat_at' => $this->last_heartbeat_at?->toIso8601String(),
             'is_connected' => $this->isConnected(),
+            'username' => $this->username,
+            // The password itself is hashed and never displayed;
+            // the panel only needs to know one is set.
+            'has_password' => $this->password_hash !== null,
+            'auto_allow' => $this->auto_allow,
+            'bound' => $this->device_uuid !== null,
+            'status' => $this->approvalStatus(),
+            'approved_at' => $this->approved_at?->toIso8601String(),
+            'approved_by' => $this->approved_by,
+            'last_login_at' => $this->last_login_at?->toIso8601String(),
         ];
     }
 }

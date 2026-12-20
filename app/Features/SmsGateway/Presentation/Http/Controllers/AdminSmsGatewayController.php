@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 /**
@@ -25,6 +26,11 @@ use Illuminate\Validation\Rule;
  *  - Manage every registered sender phone separately (multi-device):
  *    per-device enable/block/SIM/poll/delay, delete (tombstone), and
  *    a test message that only that device may claim
+ *  - Device accounts: the admin creates an account (username +
+ *    password) per sender phone, chooses auto-allow after login or
+ *    blocked until allowed here, edits its settings, resets its
+ *    password or phone binding, and approves/revokes its right to
+ *    send. Passwords are hashed and never returned.
  */
 class AdminSmsGatewayController extends Controller
 {
@@ -112,6 +118,8 @@ class AdminSmsGatewayController extends Controller
                 'preferred_sim_slot', 'lock_sim_selection',
                 'poll_interval_seconds', 'send_delay_ms',
                 'last_heartbeat_at', 'updated_at', 'deleted_at',
+                'username', 'auto_allow', 'approved_at', 'approved_by',
+                'device_token_hash', 'last_login_at',
             ])
             ->map(fn (SmsGatewayDevice $device): array => [
                 $device->id,
@@ -126,6 +134,21 @@ class AdminSmsGatewayController extends Controller
                 $device->isConnected() ? 'connected' : 'disconnected',
                 $device->updated_at?->toIso8601String(),
                 $device->deleted_at?->toIso8601String(),
+                // Account/login/approval changes (an account being
+                // created or edited, a phone logging in, being
+                // allowed/revoked, or its token rotating at login)
+                // must refresh the admin page too. The token itself
+                // never leaves the server — only a hash of its hash
+                // feeds this fingerprint, which is hashed again.
+                $device->username,
+                $device->auto_allow,
+                $device->approvalStatus(),
+                $device->approved_at?->toIso8601String(),
+                $device->approved_by,
+                $device->last_login_at?->toIso8601String(),
+                $device->device_token_hash === null
+                    ? null
+                    : hash('sha256', $device->device_token_hash),
             ])
             ->all();
 
@@ -185,7 +208,9 @@ class AdminSmsGatewayController extends Controller
     }
 
     /**
-     * All registered sender phones with per-device sent/failed counts.
+     * All sender device accounts with per-device sent/failed counts.
+     * The model name is null until the phone logs in; the password
+     * is never included (only has_password).
      */
     public function devices(Request $request): JsonResponse
     {
@@ -200,12 +225,23 @@ class AdminSmsGatewayController extends Controller
         ]);
     }
 
-    public function updateDevice(Request $request, int $id): JsonResponse
+    /**
+     * Create a device account: username + password the admin hands
+     * to the person holding the sender phone, plus the connection
+     * choice — auto_allow lets the device send as soon as it logs
+     * in; without it the device stays pending/blocked after login
+     * until the admin allows it. Settings default from the global
+     * gateway settings when omitted. The phone model name stays
+     * empty until the first login extracts it.
+     */
+    public function storeDevice(Request $request): JsonResponse
     {
         $this->ensureAdmin($request);
 
         $data = $request->validate([
-            'name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'username' => ['required', 'string', 'min:3', 'max:64', 'regex:/^[\p{L}\p{N}._-]+$/u', Rule::unique('sms_gateway_devices', 'username')],
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+            'auto_allow' => ['sometimes', 'boolean'],
             'enabled' => ['sometimes', 'boolean'],
             'connection_blocked' => ['sometimes', 'boolean'],
             'preferred_sim_slot' => ['sometimes', 'nullable', 'integer', Rule::in([1, 2])],
@@ -214,12 +250,69 @@ class AdminSmsGatewayController extends Controller
             'send_delay_ms' => ['sometimes', 'integer', 'min:500', 'max:10000'],
         ]);
 
+        $global = SmsGatewaySetting::current();
+
+        $device = SmsGatewayDevice::query()->create([
+            'username' => mb_strtolower(trim($data['username'])),
+            'password_hash' => Hash::make($data['password']),
+            'auto_allow' => $data['auto_allow'] ?? false,
+            'device_uuid' => null,
+            'name' => null,
+            'enabled' => $data['enabled'] ?? true,
+            'connection_blocked' => $data['connection_blocked'] ?? false,
+            'preferred_sim_slot' => $data['preferred_sim_slot'] ?? $global->preferred_sim_slot,
+            'lock_sim_selection' => $data['lock_sim_selection'] ?? $global->lock_sim_selection,
+            'poll_interval_seconds' => $data['poll_interval_seconds'] ?? $global->poll_interval_seconds,
+            'send_delay_ms' => $data['send_delay_ms'] ?? $global->send_delay_ms,
+        ]);
+
+        return response()->json([
+            'message' => 'تم إنشاء حساب الجهاز، سلّم اسم المستخدم وكلمة المرور لصاحب الهاتف.',
+            'device' => $this->devicePayloadWithCounts($device->refresh()),
+        ], 201);
+    }
+
+    /**
+     * Edit a device account and its settings: username, optional
+     * password reset, auto_allow, enable/block, SIM/poll/delay.
+     * Switching auto_allow on for a device that already logged in
+     * allows it immediately. reset_binding clears the bound phone
+     * (UUID, model name, token, approval) so a replacement phone
+     * can log in with the same account. The model name itself is
+     * extracted at login and is not editable here.
+     */
+    public function updateDevice(Request $request, int $id): JsonResponse
+    {
+        $this->ensureAdmin($request);
+
         $device = SmsGatewayDevice::query()->findOrFail($id);
 
-        if (array_key_exists('name', $data)) {
-            $data['name'] = trim((string) $data['name']);
-            if ($data['name'] === '') {
-                unset($data['name']);
+        $data = $request->validate([
+            'username' => ['sometimes', 'string', 'min:3', 'max:64', 'regex:/^[\p{L}\p{N}._-]+$/u', Rule::unique('sms_gateway_devices', 'username')->ignore($device->id)],
+            'password' => ['sometimes', 'nullable', 'string', 'min:8', 'max:255'],
+            'auto_allow' => ['sometimes', 'boolean'],
+            'reset_binding' => ['sometimes', 'boolean'],
+            'enabled' => ['sometimes', 'boolean'],
+            'connection_blocked' => ['sometimes', 'boolean'],
+            'preferred_sim_slot' => ['sometimes', 'nullable', 'integer', Rule::in([1, 2])],
+            'lock_sim_selection' => ['sometimes', 'boolean'],
+            'poll_interval_seconds' => ['sometimes', 'integer', 'min:3', 'max:60'],
+            'send_delay_ms' => ['sometimes', 'integer', 'min:500', 'max:10000'],
+        ]);
+
+        $resetBinding = (bool) ($data['reset_binding'] ?? false);
+        unset($data['reset_binding']);
+
+        if (array_key_exists('username', $data)) {
+            $data['username'] = mb_strtolower(trim($data['username']));
+        }
+
+        if (array_key_exists('password', $data)) {
+            if ($data['password'] === null || $data['password'] === '') {
+                unset($data['password']);
+            } else {
+                $data['password_hash'] = Hash::make($data['password']);
+                unset($data['password']);
             }
         }
 
@@ -238,6 +331,27 @@ class AdminSmsGatewayController extends Controller
         }
 
         $device->update($data);
+
+        if ($resetBinding) {
+            $device->update([
+                'device_uuid' => null,
+                'name' => null,
+                'available_sims' => null,
+                'app_version' => null,
+                'platform' => null,
+                'last_heartbeat_at' => null,
+                'device_token_hash' => null,
+                'approved_at' => null,
+                'approved_by' => null,
+            ]);
+        } elseif (($data['auto_allow'] ?? false) && $device->last_login_at !== null && ! $device->isApproved()) {
+            // Admin switched auto-allow on for a phone that already
+            // logged in and is waiting: allow it right now.
+            $device->update([
+                'approved_at' => now(),
+                'approved_by' => $request->user()->id,
+            ]);
+        }
 
         return response()->json([
             'message' => 'تم حفظ إعدادات الجهاز.',
@@ -279,6 +393,54 @@ class AdminSmsGatewayController extends Controller
     }
 
     /**
+     * Allow this device to connect and send: stamps the approval
+     * and lifts any connection block. Works before or after the
+     * phone's first login.
+     */
+    public function approveDevice(Request $request, int $id): JsonResponse
+    {
+        $this->ensureAdmin($request);
+
+        $device = SmsGatewayDevice::query()->findOrFail($id);
+
+        $device->update([
+            'approved_at' => now(),
+            'approved_by' => $request->user()->id,
+            'connection_blocked' => false,
+        ]);
+
+        return response()->json([
+            'message' => 'تم السماح للجهاز بالاتصال والإرسال.',
+            'device' => $this->devicePayloadWithCounts($device->refresh()),
+        ]);
+    }
+
+    /**
+     * Block this device from sending until the admin changes its
+     * settings: clears the approval and the device token and
+     * switches auto_allow off, so even a fresh login lands back in
+     * pending approval instead of sending.
+     */
+    public function revokeDevice(Request $request, int $id): JsonResponse
+    {
+        $this->ensureAdmin($request);
+
+        $device = SmsGatewayDevice::query()->findOrFail($id);
+
+        $device->update([
+            'approved_at' => null,
+            'approved_by' => null,
+            'device_token_hash' => null,
+            'auto_allow' => false,
+        ]);
+
+        return response()->json([
+            'message' => 'تم إيقاف الجهاز، ولن يرسل حتى يسمح له مدير النظام مجدداً.',
+            'device' => $this->devicePayloadWithCounts($device->refresh()),
+        ]);
+    }
+
+    /**
      * Queue a test SMS that ONLY this device may claim.
      */
     public function sendDeviceTest(Request $request, int $id): JsonResponse
@@ -295,6 +457,13 @@ class AdminSmsGatewayController extends Controller
         if (SmsGatewaySetting::current()->connection_blocked || $device->connection_blocked) {
             return response()->json([
                 'message' => 'الاتصال بهذا الجهاز موقوف من مدير النظام، فعّله أولاً ثم أرسل الرسالة التجريبية.',
+            ], 409);
+        }
+
+        if (! $device->isApproved()) {
+            return response()->json([
+                'message' => 'هذا الجهاز غير مسموح له بالإرسال بعد، يجب تسجيل الدخول بحسابه والسماح له أولاً ثم إرسال الرسالة التجريبية.',
+                'code' => 'device_pending_approval',
             ], 409);
         }
 
@@ -330,6 +499,13 @@ class AdminSmsGatewayController extends Controller
         $query = SmsMessage::query()->with('gatewayDevice')->latest('id');
         if (is_string($status) && in_array($status, ['queued', 'sending', 'sent', 'failed'], true)) {
             $query->where('status', $status);
+        }
+
+        // Separate per-device message table: filter the log to one
+        // sender device account.
+        $deviceId = $request->query('gateway_device_id');
+        if (is_numeric($deviceId)) {
+            $query->where('gateway_device_id', (int) $deviceId);
         }
 
         $page = $query->paginate($perPage);

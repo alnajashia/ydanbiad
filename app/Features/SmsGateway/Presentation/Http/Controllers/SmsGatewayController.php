@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 /**
@@ -22,10 +23,21 @@ use Illuminate\Validation\Rule;
  * claim unassigned messages plus messages pre-assigned to it (admin
  * test messages), never another device's messages.
  *
- * Requests WITHOUT the device header keep the exact legacy behaviour
- * (global settings/heartbeat) so already-installed app versions keep
- * working; they only claim unassigned messages, so a message assigned
- * to a specific device is never taken by a legacy phone.
+ * Device accounts: the admin creates an account (username +
+ * password) for each sender phone in the panel and hands the
+ * credentials to its holder. On first open the app logs in via
+ * POST /devices/login; that binds the phone UUID to the account,
+ * stores the real phone model as the device name, and issues a
+ * random device token (only its hash is stored). The device may
+ * send only once allowed — automatically at login when the admin
+ * chose auto_allow at creation, otherwise after the admin approves
+ * it in device management. Config/pending/report require the bound
+ * UUID + X-SMS-DEVICE-TOKEN + approval.
+ *
+ * Legacy requests WITHOUT the device header/token, and unknown
+ * UUIDs, are refused with 403 device_login_required: the shared
+ * gateway key alone no longer claims messages, and registering no
+ * longer auto-creates a usable device.
  */
 class SmsGatewayController extends Controller
 {
@@ -33,17 +45,18 @@ class SmsGatewayController extends Controller
 
     private const STUCK_SENDING_MINUTES = 2;
 
-    private const DEFAULT_DEVICE_NAME = 'جهاز إرسال الرسائل';
+
 
     /**
-     * Register (or re-register) this phone as a gateway device.
+     * Status check for an already-bound phone.
      *
-     * First contact auto-creates the device with defaults copied from
-     * the global settings; later calls refresh name/SIMs/version and
-     * the heartbeat. A device the admin deleted can never register
-     * again (403 device_deleted), and a blocked device is refused as
-     * if it did not exist (403 connection_blocked) — in both cases the
-     * heartbeat is NOT updated.
+     * Registering no longer auto-creates a usable device: an unknown
+     * UUID is refused with 403 device_login_required (the phone must
+     * log in with the device account the admin created). For a bound
+     * device this refreshes heartbeat/SIMs/version and returns its
+     * status and effective settings — enabled = false until the
+     * device is allowed, so this endpoint never enables sending.
+     * The real model name is only set at login, never here.
      */
     public function register(Request $request): JsonResponse
     {
@@ -55,62 +68,130 @@ class SmsGatewayController extends Controller
             'platform' => ['nullable', 'string', 'max:50'],
         ]);
 
-        $global = SmsGatewaySetting::current();
-        $device = SmsGatewayDevice::withTrashed()
-            ->where('device_uuid', $data['device_uuid'])
-            ->first();
+        $device = $this->findDevice($data['device_uuid']);
+        if ($device === null) {
+            return $this->loginRequiredResponse();
+        }
 
-        if ($device !== null && $device->trashed()) {
+        if ($device->trashed()) {
             return $this->deviceDeletedResponse();
         }
 
-        if ($device !== null && $device->connection_blocked) {
+        if ($device->connection_blocked) {
             return $this->connectionBlockedResponse();
         }
 
-        if ($device === null) {
-            $device = new SmsGatewayDevice([
-                'device_uuid' => $data['device_uuid'],
-                'name' => self::DEFAULT_DEVICE_NAME,
-                'enabled' => true,
-                'connection_blocked' => false,
-                'preferred_sim_slot' => $global->preferred_sim_slot,
-                'lock_sim_selection' => $global->lock_sim_selection,
-                'poll_interval_seconds' => $global->poll_interval_seconds,
-                'send_delay_ms' => $global->send_delay_ms,
-            ]);
-        }
-
-        $name = trim((string) ($data['name'] ?? ''));
-        if ($name !== '') {
-            $device->name = mb_substr($name, 0, 120);
-        }
-
-        $sims = $this->normalizeSims($data['available_sims'] ?? null);
-        if ($sims !== null) {
-            $device->available_sims = $sims;
-        }
-
-        if (! empty($data['app_version'])) {
-            $device->app_version = $data['app_version'];
-        }
-
-        if (! empty($data['platform'])) {
-            $device->platform = $data['platform'];
-        }
-
-        $device->last_heartbeat_at = now();
-        $device->save();
-
+        $global = SmsGatewaySetting::current();
+        $device = $this->refreshDeviceProfile($device, $data, false);
         $this->touchLegacyHeartbeat($request, $device);
 
         $settings = $device->effectiveSettings($global);
 
         return response()->json([
             'ok' => true,
+            'status' => $device->approvalStatus(),
             'device' => $device->refresh()->toDevicePayload(),
             'settings' => $settings,
             'config' => $settings,
+            'server_time' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Log in with the device account the admin created.
+     *
+     * Wrong username or wrong password get one vague 401
+     * invalid_credentials. With correct credentials: a deleted
+     * account is refused (403 device_deleted), a connection-blocked
+     * device is refused (403 connection_blocked), and a phone whose
+     * UUID differs from the bound one is refused (403
+     * device_mismatch — the admin must reset the binding for a
+     * replacement phone). The first login binds the UUID and stores
+     * the real phone model sent as `name`.
+     *
+     * Every login issues a fresh random device token (plaintext
+     * returned once; only its hash stored, any older token dies).
+     * If the admin chose auto_allow for this account, the device is
+     * allowed immediately (status approved, sending on). Otherwise
+     * it stays pending_approval — settings enabled = false — until
+     * the admin approves it or switches auto_allow on; an approval
+     * the admin already gave is kept across logins.
+     */
+    public function login(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'username' => ['required', 'string', 'max:64'],
+            'password' => ['required', 'string', 'max:255'],
+            'device_uuid' => ['required', 'string', 'max:64'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'available_sims' => ['nullable'],
+            'app_version' => ['nullable', 'string', 'max:50'],
+            'platform' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $device = SmsGatewayDevice::withTrashed()
+            ->where('username', mb_strtolower(trim($data['username'])))
+            ->first();
+
+        if ($device === null
+            || $device->password_hash === null
+            || ! Hash::check($data['password'], $device->password_hash)) {
+            return response()->json([
+                'message' => 'اسم المستخدم أو كلمة المرور غير صحيحة.',
+                'code' => 'invalid_credentials',
+            ], 401);
+        }
+
+        if ($device->trashed()) {
+            return $this->deviceDeletedResponse();
+        }
+
+        if ($device->connection_blocked) {
+            return $this->connectionBlockedResponse();
+        }
+
+        $uuid = mb_substr(trim($data['device_uuid']), 0, 64);
+
+        if ($device->device_uuid !== null && $device->device_uuid !== $uuid) {
+            return $this->deviceMismatchResponse();
+        }
+
+        if ($device->device_uuid === null) {
+            // Another row (e.g. a legacy auto-registered device)
+            // already holds this phone's UUID: the admin must delete
+            // that row or reset its binding before this account can
+            // bind the phone.
+            $holder = $this->findDevice($uuid);
+            if ($holder !== null && $holder->id !== $device->id) {
+                return $this->deviceMismatchResponse();
+            }
+
+            $device->device_uuid = $uuid;
+        }
+
+        $global = SmsGatewaySetting::current();
+        $device = $this->refreshDeviceProfile($device, $data, true);
+        $device->last_login_at = now();
+
+        if ($device->auto_allow && ! $device->isApproved()) {
+            $device->approved_at = now();
+            $device->approved_by = null;
+        }
+
+        $device->save();
+
+        $token = $device->issueDeviceToken();
+        $this->touchLegacyHeartbeat($request, $device);
+
+        $settings = $device->effectiveSettings($global);
+
+        return response()->json([
+            'ok' => true,
+            'status' => $device->approvalStatus(),
+            'device' => $device->refresh()->toDevicePayload(),
+            'settings' => $settings,
+            'config' => $settings,
+            'device_token' => $token,
             'server_time' => now()->toIso8601String(),
         ]);
     }
@@ -130,6 +211,7 @@ class SmsGatewayController extends Controller
 
         return response()->json([
             'ok' => true,
+            'status' => $device?->approvalStatus(),
             'config' => $payload,
             'settings' => $payload,
             'device' => $device?->refresh()->toDevicePayload(),
@@ -308,12 +390,17 @@ class SmsGatewayController extends Controller
     }
 
     /**
-     * Resolve the X-SMS-DEVICE-ID header to a device.
+     * Resolve the X-SMS-DEVICE-ID + X-SMS-DEVICE-TOKEN headers to an
+     * approved device allowed to use the gateway right now.
      *
-     * Returns [device, error]: [null, null] for legacy requests with
-     * no header, [device, null] on success (auto-registering a
-     * minimal device row for a previously unseen UUID), or
-     * [null, JsonResponse] for a deleted/blocked device.
+     * Returns [device, null] on success or [null, JsonResponse]:
+     *  - no device header (legacy app), unknown UUID, a legacy
+     *    device with no account, or a missing/wrong token:
+     *    403 device_login_required (the phone must log in with its
+     *    device account first; nothing is auto-created here);
+     *  - logged in but not yet allowed by the admin:
+     *    403 device_pending_approval;
+     *  - deleted/blocked device: the existing 403 codes.
      *
      * @return array{0: ?SmsGatewayDevice, 1: ?JsonResponse}
      */
@@ -322,47 +409,103 @@ class SmsGatewayController extends Controller
         $uuid = trim((string) ($request->header('X-SMS-DEVICE-ID') ?? ''));
 
         if ($uuid === '') {
-            return [null, null];
+            return [null, $this->loginRequiredResponse()];
         }
 
-        $device = SmsGatewayDevice::withTrashed()
-            ->where('device_uuid', mb_substr($uuid, 0, 64))
-            ->first();
+        $device = $this->findDevice($uuid);
 
-        if ($device !== null && $device->trashed()) {
+        if ($device === null) {
+            return [null, $this->loginRequiredResponse()];
+        }
+
+        if ($device->trashed()) {
             return [null, $this->deviceDeletedResponse()];
         }
 
-        if ($device !== null && $device->connection_blocked) {
+        if ($device->connection_blocked) {
             return [null, $this->connectionBlockedResponse()];
         }
 
-        if ($device === null) {
-            $global = SmsGatewaySetting::current();
+        $token = trim((string) ($request->header('X-SMS-DEVICE-TOKEN') ?? ''));
+        if ($device->username === null || ! $device->matchesDeviceToken($token)) {
+            return [null, $this->loginRequiredResponse()];
+        }
 
-            $name = trim((string) ($request->input('device_name') ?? $request->header('X-Device-Name') ?? ''));
-
-            $device = SmsGatewayDevice::query()->create([
-                'device_uuid' => mb_substr($uuid, 0, 64),
-                'name' => $name !== '' ? mb_substr($name, 0, 120) : self::DEFAULT_DEVICE_NAME,
-                'enabled' => true,
-                'connection_blocked' => false,
-                'preferred_sim_slot' => $global->preferred_sim_slot,
-                'lock_sim_selection' => $global->lock_sim_selection,
-                'poll_interval_seconds' => $global->poll_interval_seconds,
-                'send_delay_ms' => $global->send_delay_ms,
-                'available_sims' => $this->normalizeSims($request->input('available_sims')),
-                'last_heartbeat_at' => now(),
-            ]);
+        if (! $device->isApproved()) {
+            return [null, response()->json([
+                'message' => 'تم تسجيل الدخول، والجهاز بانتظار سماح مدير النظام قبل أن يبدأ الإرسال.',
+                'code' => 'device_pending_approval',
+                'status' => 'pending_approval',
+            ], 403)];
         }
 
         return [$device, null];
     }
 
+    private function findDevice(string $uuid): ?SmsGatewayDevice
+    {
+        return SmsGatewayDevice::withTrashed()
+            ->where('device_uuid', mb_substr(trim($uuid), 0, 64))
+            ->first();
+    }
+
     /**
-     * Limit a message query to what this caller may touch: a device
-     * sees unassigned messages plus its own; a legacy caller (no
-     * device) sees only unassigned messages.
+     * Refresh SIMs/version/heartbeat on the device row. The real
+     * phone model (`name`) is stored only at login ($storeModel),
+     * so the panel shows the actual handset that logged in and the
+     * name stays empty until then. Never touches account, approval
+     * or token fields.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function refreshDeviceProfile(SmsGatewayDevice $device, array $data, bool $storeModel): SmsGatewayDevice
+    {
+        if ($storeModel) {
+            $name = trim((string) ($data['name'] ?? ''));
+            if ($name !== '') {
+                $device->name = mb_substr($name, 0, 120);
+            }
+        }
+
+        $sims = $this->normalizeSims($data['available_sims'] ?? null);
+        if ($sims !== null) {
+            $device->available_sims = $sims;
+        }
+
+        if (! empty($data['app_version'])) {
+            $device->app_version = $data['app_version'];
+        }
+
+        if (! empty($data['platform'])) {
+            $device->platform = $data['platform'];
+        }
+
+        $device->last_heartbeat_at = now();
+        $device->save();
+
+        return $device;
+    }
+
+    private function deviceMismatchResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'هذا الحساب مرتبط بهاتف آخر، تواصل مع مدير النظام لفك الارتباط أولاً.',
+            'code' => 'device_mismatch',
+        ], 403);
+    }
+
+    private function loginRequiredResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'يجب تسجيل الدخول بحساب الجهاز داخل تطبيق الرسائل أولاً قبل أن يبدأ هذا الجهاز بالإرسال.',
+            'code' => 'device_login_required',
+            'status' => 'login_required',
+        ], 403);
+    }
+
+    /**
+     * Limit a message query to what this device may touch:
+     * unassigned messages plus its own, never another device's.
      */
     private function scopeToDevice($query, ?int $deviceId)
     {
