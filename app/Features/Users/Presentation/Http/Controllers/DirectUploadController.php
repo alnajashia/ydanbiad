@@ -10,7 +10,9 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -94,28 +96,48 @@ class DirectUploadController extends Controller
 
     private function issuePresignedPut(string $contentType, int $fileSize): JsonResponse
     {
-        $diskName = config('filesystems.uploads_disk', 'public');
-        $disk = Storage::disk($diskName);
+        $diskName = (string) config('filesystems.uploads_disk', 'public');
 
-        if (! method_exists($disk, 'temporaryUploadUrl') || $diskName === 'public' || $diskName === 'local') {
-            return response()->json([
-                'direct_upload' => false,
-                'message' => 'Direct R2 upload is only available when UPLOADS_DISK is set to r2 or s3. Submit the image as multipart/form-data instead.',
-            ], 400);
+        // A misconfigured cloud disk (missing key/secret/bucket/
+        // endpoint) must never surface as a generic 500 at the
+        // final registration step: answer direct_upload:false so
+        // the client falls back to multipart upload through the
+        // backend, exactly as when UPLOADS_DISK is local.
+        $diskConfig = (array) config("filesystems.disks.{$diskName}", []);
+        $cloudConfigComplete = ($diskConfig['driver'] ?? null) !== 's3'
+            || (! empty($diskConfig['key']) && ! empty($diskConfig['secret'])
+                && ! empty($diskConfig['bucket']) && ! empty($diskConfig['endpoint']));
+
+        try {
+            $disk = Storage::disk($diskName);
+            $canPresign = $cloudConfigComplete
+                && method_exists($disk, 'temporaryUploadUrl')
+                && $diskName !== 'public' && $diskName !== 'local';
+
+            if (! $canPresign) {
+                return $this->directUploadUnavailable();
+            }
+
+            $ext = self::ALLOWED_MIME_TO_EXT[$contentType];
+            $path = sprintf('identity/%s/%s.%s', now()->format('Y/m'), (string) Str::uuid(), $ext);
+            $expiresAt = now()->addMinutes(self::PRESIGN_TTL_MINUTES);
+
+            ['url' => $uploadUrl, 'headers' => $headers] = $disk->temporaryUploadUrl(
+                $path,
+                $expiresAt,
+                [
+                    'ContentType' => $contentType,
+                    'ContentLength' => $fileSize,
+                ],
+            );
+        } catch (Throwable $e) {
+            Log::warning('Direct identity upload presign failed; client will fall back to multipart', [
+                'disk' => $diskName,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $this->directUploadUnavailable();
         }
-
-        $ext = self::ALLOWED_MIME_TO_EXT[$contentType];
-        $path = sprintf('identity/%s/%s.%s', now()->format('Y/m'), (string) Str::uuid(), $ext);
-        $expiresAt = now()->addMinutes(self::PRESIGN_TTL_MINUTES);
-
-        ['url' => $uploadUrl, 'headers' => $headers] = $disk->temporaryUploadUrl(
-            $path,
-            $expiresAt,
-            [
-                'ContentType' => $contentType,
-                'ContentLength' => $fileSize,
-            ],
-        );
 
         return response()->json([
             'direct_upload' => true,
@@ -125,5 +147,13 @@ class DirectUploadController extends Controller
             'path' => $path,
             'expires_in_seconds' => self::PRESIGN_TTL_MINUTES * 60,
         ]);
+    }
+
+    private function directUploadUnavailable(): JsonResponse
+    {
+        return response()->json([
+            'direct_upload' => false,
+            'message' => 'Direct R2 upload is only available when UPLOADS_DISK is set to r2 or s3. Submit the image as multipart/form-data instead.',
+        ], 400);
     }
 }

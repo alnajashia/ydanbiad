@@ -13,6 +13,7 @@ return [
     'phone_code_expired' => 'The verification code has expired. Request a new code and enter it.',
     'phone_code_locked' => 'Too many incorrect code attempts. Request a new code and try again.',
     'phone_not_verified' => 'The phone number has not been verified yet. Request the verification code, enter it, then complete registration.',
+    'address_invalid' => 'The selected city or district is not valid. Choose them again, then complete registration.',
     'identity_image_upload_failed' => 'The identity image could not be saved. Check the image and your connection, then try again.',
     'identity_image_too_large' => 'The identity image is too large. Choose a smaller image and try again.',
     'phone_code_resend_too_soon' => 'Please wait before requesting a new code.',

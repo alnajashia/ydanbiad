@@ -11,6 +11,8 @@ use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -55,7 +57,8 @@ class RegisterUserUseCase
             $this->storeImage($dto->identityBackImage),
         );
 
-        $entity = DB::transaction(function () use ($dto): UserEntity {
+        try {
+            $entity = DB::transaction(function () use ($dto): UserEntity {
             $user = $this->users->create($dto->toPersistenceArray());
             $this->customers->create($dto->toCustomerPersistenceArray($user->id));
 
@@ -66,8 +69,25 @@ class RegisterUserUseCase
                     'token_expires_at' => null,
                 ]);
 
-            return $this->users->findById($user->id) ?? $user;
-        });
+                return $this->users->findById($user->id) ?? $user;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // A duplicate the pre-checks could not see (race, or a
+            // stored format variant) is a known refusal, never a
+            // generic server error.
+            $message = strtolower($e->getMessage());
+            if (str_contains($message, 'identity')) {
+                AuthError::throwKnown('identity_number', 'identity_already_registered', 'auth.identity_already_registered');
+            }
+            AuthError::throwKnown('phone', 'phone_already_registered', 'auth.phone_already_registered');
+        } catch (QueryException $e) {
+            $message = strtolower($e->getMessage());
+            if (str_contains($message, 'city_id') || str_contains($message, 'district_id')
+                || str_contains($message, 'customers_city') || str_contains($message, 'customers_district')) {
+                AuthError::throwKnown('district_id', 'address_invalid', 'auth.address_invalid');
+            }
+            throw $e;
+        }
 
         $userModel = User::query()->find($entity->id);
 
