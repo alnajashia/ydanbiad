@@ -30,7 +30,7 @@ class PermissionController extends Controller
 
         return response()->json([
             'permissions' => $catalog,
-            'role_defaults' => PermissionCatalog::roleDefaults(),
+            'role_defaults' => $this->permissions->roleDefaults(),
         ]);
     }
 
@@ -100,6 +100,44 @@ class PermissionController extends Controller
         $this->permissions->setOverrides($user, $validated['overrides']);
 
         return $this->showForUser($user);
+    }
+
+    /**
+     * One role's default grants, for the role-permissions page.
+     */
+    public function showForRole(string $role): JsonResponse
+    {
+        $this->ensureEditableRole($role);
+
+        return response()->json([
+            'role' => $role,
+            'permissions' => $this->permissions->roleDefaults()[$role] ?? [],
+        ]);
+    }
+
+    /**
+     * Body: {permissions: [code, ...]} — the role's complete new
+     * default grant list; anything not listed becomes denied by
+     * default. Admin is rejected: admins bypass every check, so
+     * editable defaults for them would be a lie.
+     */
+    public function updateForRole(Request $request, string $role): JsonResponse
+    {
+        $this->ensureEditableRole($role);
+
+        $validated = $request->validate([
+            'permissions' => ['present', 'array'],
+            'permissions.*' => ['string'],
+        ]);
+
+        $this->permissions->setRoleDefaults($role, $validated['permissions']);
+
+        return $this->showForRole($role);
+    }
+
+    private function ensureEditableRole(string $role): void
+    {
+        abort_unless(array_key_exists($role, PermissionCatalog::roleDefaults()), 404);
     }
 
     /**

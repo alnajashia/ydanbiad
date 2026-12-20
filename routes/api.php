@@ -176,6 +176,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/admin/users/{user}/permissions', [PermissionController::class, 'updateForUser'])->middleware('permission:settings.manage');
             Route::get('/admin/jobs/{job}/permissions', [PermissionController::class, 'showForJob'])->middleware('permission:settings.manage');
             Route::put('/admin/jobs/{job}/permissions', [PermissionController::class, 'updateForJob'])->middleware('permission:settings.manage');
+            Route::get('/admin/roles/{role}/permissions', [PermissionController::class, 'showForRole'])->middleware('permission:settings.manage');
+            Route::put('/admin/roles/{role}/permissions', [PermissionController::class, 'updateForRole'])->middleware('permission:settings.manage');
 
             // Admin shipment status actions (cancel / hold / resume)
             Route::post('/admin/shipments/{shipment}/cancel', [AdminShipmentController::class, 'cancel'])->middleware('permission:shipments.cancel');
