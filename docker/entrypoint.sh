@@ -33,5 +33,8 @@ php artisan view:cache
 
 chown -R www-data:www-data storage bootstrap/cache
 
+# INFRA-003: Keep Laravel scheduler active in background for daily table pruning
+php artisan schedule:work >> /var/www/html/storage/logs/scheduler.log 2>&1 &
+
 php-fpm -D
 exec nginx -g "daemon off;"

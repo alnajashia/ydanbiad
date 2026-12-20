@@ -7,7 +7,9 @@ use App\Features\Customers\Application\DTOs\UpdateCustomerDTO;
 use App\Features\Customers\Application\Services\CustomerService;
 use App\Features\Customers\Presentation\Http\Requests\StoreCustomerRequest;
 use App\Features\Customers\Presentation\Http\Requests\UpdateCustomerRequest;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +31,26 @@ class CustomerController extends Controller
 
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
-        return CustomerResource::collection($this->customerService->paginate($perPage));
+        if ($user->role === UserRole::Admin) {
+            return CustomerResource::collection($this->customerService->paginate($perPage));
+        }
+
+        // SEC-001: Scope employee access strictly to customers with shipments touching their branch.
+        $branchId = Employee::query()->where('user_id', $user->id)->value('branch_id');
+        if ($branchId === null) {
+            abort(403, 'This action is unauthorized.');
+        }
+
+        $scoped = Customer::query()
+            ->whereHas('shipments', function ($q) use ($branchId): void {
+                $q->where('sender_branch_id', $branchId)
+                    ->orWhere('receiver_branch_id', $branchId)
+                    ->orWhere('pickup_assigned_branch_id', $branchId);
+            })
+            ->latest()
+            ->paginate($perPage);
+
+        return CustomerResource::collection($scoped);
     }
 
     public function store(StoreCustomerRequest $request): JsonResponse
@@ -55,7 +76,20 @@ class CustomerController extends Controller
         }
 
         $user = $request->user();
-        if ($user->role !== UserRole::Admin && $user->role !== UserRole::Employee && $entity->userId !== $user->id) {
+        if ($user->role === UserRole::Employee) {
+            $branchId = Employee::query()->where('user_id', $user->id)->value('branch_id');
+            $allowed = $branchId !== null && Customer::query()
+                ->where('id', $customer)
+                ->whereHas('shipments', function ($q) use ($branchId): void {
+                    $q->where('sender_branch_id', $branchId)
+                        ->orWhere('receiver_branch_id', $branchId)
+                        ->orWhere('pickup_assigned_branch_id', $branchId);
+                })
+                ->exists();
+            if (! $allowed) {
+                abort(403, 'This action is unauthorized.');
+            }
+        } elseif ($user->role !== UserRole::Admin && $entity->userId !== $user->id) {
             abort(403, 'This action is unauthorized.');
         }
 

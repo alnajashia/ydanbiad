@@ -46,7 +46,7 @@ class DirectUploadController extends Controller
             'phone' => ['required', 'string', 'max:32'],
             'phone_verification_token' => ['required', 'string', 'max:255'],
             'content_type' => ['required', 'string', Rule::in(array_keys(self::ALLOWED_MIME_TO_EXT))],
-            'file_size' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_FILE_BYTES],
+            'file_size' => ['required', 'integer', 'min:1', 'max:'.self::MAX_FILE_BYTES],
         ]);
 
         $phone = PhoneNumber::normalize($data['phone']);
@@ -62,7 +62,7 @@ class DirectUploadController extends Controller
             ]);
         }
 
-        return $this->issuePresignedPut($data['content_type']);
+        return $this->issuePresignedPut($data['content_type'], (int) $data['file_size']);
     }
 
     /**
@@ -72,13 +72,13 @@ class DirectUploadController extends Controller
     {
         $data = $request->validate([
             'content_type' => ['required', 'string', Rule::in(array_keys(self::ALLOWED_MIME_TO_EXT))],
-            'file_size' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_FILE_BYTES],
+            'file_size' => ['required', 'integer', 'min:1', 'max:'.self::MAX_FILE_BYTES],
         ]);
 
-        return $this->issuePresignedPut($data['content_type']);
+        return $this->issuePresignedPut($data['content_type'], (int) $data['file_size']);
     }
 
-    private function issuePresignedPut(string $contentType): JsonResponse
+    private function issuePresignedPut(string $contentType, int $fileSize): JsonResponse
     {
         $diskName = config('filesystems.uploads_disk', 'public');
         $disk = Storage::disk($diskName);
@@ -97,7 +97,10 @@ class DirectUploadController extends Controller
         ['url' => $uploadUrl, 'headers' => $headers] = $disk->temporaryUploadUrl(
             $path,
             $expiresAt,
-            ['ContentType' => $contentType],
+            [
+                'ContentType' => $contentType,
+                'ContentLength' => $fileSize,
+            ],
         );
 
         return response()->json([

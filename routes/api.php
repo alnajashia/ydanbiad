@@ -109,17 +109,17 @@ Route::middleware('auth:sanctum')->group(function () {
         });
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/me/permissions', [PermissionController::class, 'mine']);
-        Route::post('/me/password', [PasswordController::class, 'change']);
+        Route::post('/me/password', [PasswordController::class, 'change'])->middleware('throttle:5,1');
         // Direct-to-Cloudflare-R2 presigned PUT upload for authenticated staff/users
         Route::post('/uploads/presign', [DirectUploadController::class, 'presignAuthenticated'])->middleware('throttle:20,1');
 
         // Admin SMS Gateway controls (SIM 1/2 selection, lock override, logs, test SMS)
-        Route::prefix('admin/sms-gateway')->group(function () {
+        Route::prefix('admin/sms-gateway')->middleware('role:admin')->group(function () {
             Route::get('/settings', [AdminSmsGatewayController::class, 'settings']);
             Route::get('/live', [AdminSmsGatewayController::class, 'live']);
             Route::patch('/settings', [AdminSmsGatewayController::class, 'updateSettings']);
             Route::get('/messages', [AdminSmsGatewayController::class, 'messages']);
-            Route::post('/test', [AdminSmsGatewayController::class, 'sendTest']);
+            Route::post('/test', [AdminSmsGatewayController::class, 'sendTest'])->middleware('throttle:10,1');
             Route::post('/messages/{id}/retry', [AdminSmsGatewayController::class, 'retry'])->whereNumber('id');
         });
 
@@ -257,13 +257,13 @@ Route::middleware('auth:sanctum')->group(function () {
         // and the warehouse keeper of the destination branch is a receipt
         // party alongside the driver and the branch staff.
         Route::group([], function () {
-            Route::post('/trips/{trip}/arrive', [TripController::class, 'arrive'])->middleware('permission:trips.arrive');
+            Route::post('/trips/{trip}/arrive', [TripController::class, 'arrive'])->middleware(['permission:trips.arrive', 'throttle:10,1']);
         });
 
         // Source-branch handover to the driver: a branch employee or a
         // warehouse keeper of the source branch verifies the trip OTP.
         Route::group([], function () {
-            Route::post('/trips/{trip}/verify-driver-handover', [TripController::class, 'verifyDriverHandover'])->middleware('permission:trips.handover');
+            Route::post('/trips/{trip}/verify-driver-handover', [TripController::class, 'verifyDriverHandover'])->middleware(['permission:trips.handover', 'throttle:10,1']);
         });
 
         // Driver self vehicle(s) + own trips
@@ -300,10 +300,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Shipment custody handovers (branch employee receives at branch / final delivery)
         Route::group([], function () {
-            Route::post('/shipments/{shipment}/verify-branch-handover', [ShipmentCustodyController::class, 'verifyBranchHandover'])->middleware('permission:shipments.custody');
+            Route::post('/shipments/{shipment}/verify-branch-handover', [ShipmentCustodyController::class, 'verifyBranchHandover'])->middleware(['permission:shipments.custody', 'throttle:10,1']);
         });
         Route::group([], function () {
-            Route::post('/shipments/{shipment}/verify-delivery', [ShipmentCustodyController::class, 'verifyDelivery'])->middleware('permission:shipments.deliver');
+            Route::post('/shipments/{shipment}/verify-delivery', [ShipmentCustodyController::class, 'verifyDelivery'])->middleware(['permission:shipments.deliver', 'throttle:10,1']);
         });
 
         // Courier assignment (admin, or an employee / branch manager of
@@ -373,7 +373,7 @@ Route::middleware('auth:sanctum')->group(function () {
             // Notifications
             Route::get('/notifications', [CustomerNotificationController::class, 'index']);
             Route::patch('/notifications/{notification}/read', [CustomerNotificationController::class, 'markRead']);
-            Route::post('/notifications/read-all', [CustomerNotificationController::class, 'markAllRead']);
+            Route::match(['post', 'patch'], '/notifications/read-all', [CustomerNotificationController::class, 'markAllRead']);
         });
     });
 });

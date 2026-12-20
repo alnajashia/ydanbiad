@@ -82,35 +82,42 @@ class VerifyShipmentCustodyUseCase
         }
 
         return DB::transaction(function () use ($shipment, $actor, $verification, $employeeBranchId): array {
-            $oldStatus = $shipment->status;
+            $locked = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+            if ($locked->status === ShipmentStatus::AtSourceBranch || $locked->status->isTerminal()) {
+                throw ValidationException::withMessages([
+                    'shipment' => ['This shipment has already been handed over or closed.'],
+                ]);
+            }
+
+            $oldStatus = $locked->status;
 
             if ($verification->verified_at === null) {
                 $verification->update(['verified_at' => now()]);
             }
 
-            $shipment->update([
+            $locked->update([
                 'status' => ShipmentStatus::AtSourceBranch,
                 'sender_branch_id' => $employeeBranchId,
             ]);
 
-            $shipment->trackingEvents()->create([
+            $locked->trackingEvents()->create([
                 'status' => ShipmentStatus::AtSourceBranch->value,
                 'title' => 'تم استلام الشحنة في الفرع',
                 'description' => 'تم التحقق من رمز الاستلام واستلام الشحنة في الفرع.',
                 'occurred_at' => now(),
             ]);
 
-            $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+            $this->activity->log($actor, 'shipment.status_changed', $locked, [
                 'status' => $oldStatus->value,
             ], [
                 'status' => ShipmentStatus::AtSourceBranch->value,
             ]);
 
             $deliveryCode = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
-            $shipment->verifications()->create([
+            $locked->verifications()->create([
                 'verification_type' => VerificationType::DeliveryToRecipient,
                 'code' => $deliveryCode,
-                'recipient_phone' => $shipment->recipient_phone,
+                'recipient_phone' => $locked->recipient_phone,
                 'expires_at' => now()->addDays(7),
             ]);
 

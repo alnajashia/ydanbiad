@@ -26,40 +26,42 @@ class CancelShipmentUseCase
 
     public function execute(User $actor, Shipment $shipment, bool $senderScope = false): Shipment
     {
-        if ($senderScope && $shipment->status !== ShipmentStatus::AwaitingPickup) {
-            throw ValidationException::withMessages([
-                'shipment' => ['This shipment can no longer be cancelled; it has already been collected.'],
-            ]);
-        }
+        return DB::transaction(function () use ($shipment, $actor, $senderScope): Shipment {
+            $locked = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
 
-        if ($shipment->status->isTerminal()) {
-            throw ValidationException::withMessages([
-                'status' => ['This shipment is already closed and cannot be cancelled.'],
-            ]);
-        }
+            if ($senderScope && $locked->status !== ShipmentStatus::AwaitingPickup) {
+                throw ValidationException::withMessages([
+                    'shipment' => ['This shipment can no longer be cancelled; it has already been collected.'],
+                ]);
+            }
 
-        return DB::transaction(function () use ($shipment, $actor): Shipment {
-            $oldStatus = $shipment->status;
+            if ($locked->status->isTerminal()) {
+                throw ValidationException::withMessages([
+                    'status' => ['This shipment is already closed and cannot be cancelled.'],
+                ]);
+            }
 
-            $shipment->update([
+            $oldStatus = $locked->status;
+
+            $locked->update([
                 'status' => ShipmentStatus::Cancelled,
                 'previous_status' => $oldStatus,
             ]);
 
-            $shipment->trackingEvents()->create([
+            $locked->trackingEvents()->create([
                 'status' => ShipmentStatus::Cancelled->value,
                 'title' => 'ألغيت الشحنة',
                 'description' => 'ألغيت الشحنة قبل إتمامها.',
                 'occurred_at' => now(),
             ]);
 
-            $this->activity->log($actor, 'shipment.status_changed', $shipment, [
+            $this->activity->log($actor, 'shipment.status_changed', $locked, [
                 'status' => $oldStatus->value,
             ], [
                 'status' => ShipmentStatus::Cancelled->value,
             ]);
 
-            return $shipment->fresh(['parcels', 'schedule', 'trackingEvents']);
+            return $locked->fresh(['parcels', 'schedule', 'trackingEvents']);
         });
     }
 }

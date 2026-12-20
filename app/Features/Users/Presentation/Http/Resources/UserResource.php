@@ -68,8 +68,13 @@ class UserResource extends JsonResource
 
         try {
             return $disk->temporaryUrl($path, now()->addMinutes(15));
-        } catch (\Throwable) {
-            return $disk->url($path);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Failed to sign identity image temporary URL', [
+                'disk' => $diskName,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
         }
     }
 }

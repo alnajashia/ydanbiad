@@ -279,6 +279,11 @@ class EloquentReportRepository implements ReportRepositoryInterface
      */
     private function groupedCounts(mixed $query, string $column, array $cases): array
     {
+        $allowedColumns = ['status', 'role', 'warehouse_state', 'pickup_method'];
+        if (! in_array($column, $allowedColumns, true)) {
+            throw new \InvalidArgumentException("Disallowed group column: {$column}");
+        }
+
         $counts = [];
 
         foreach ($cases as $case) {
