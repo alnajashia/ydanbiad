@@ -5,6 +5,7 @@ namespace App\Features\Users\Application\UseCases;
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Domain\Repositories\CustomerRepositoryInterface;
 use App\Features\Users\Application\DTOs\RegisterUserDTO;
+use App\Features\Users\Application\Services\IdentityImageStorage;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
@@ -20,6 +21,7 @@ class RegisterUserUseCase
         private readonly UserRepositoryInterface $users,
         private readonly CustomerRepositoryInterface $customers,
         private readonly ActivityLogger $activity,
+        private readonly IdentityImageStorage $identityImages = new IdentityImageStorage,
     ) {}
 
     /**
@@ -81,10 +83,6 @@ class RegisterUserUseCase
 
     private function storeImage(UploadedFile|string $image): string
     {
-        if ($image instanceof UploadedFile) {
-            return $image->store('identity', config('filesystems.uploads_disk', 'public'));
-        }
-
-        return $image;
+        return $this->identityImages->store($image);
     }
 }

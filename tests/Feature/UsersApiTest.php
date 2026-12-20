@@ -201,3 +201,32 @@ test('an admin can suspend an active user so they cannot log in', function () {
         'password' => 'password',
     ])->assertUnprocessable();
 });
+
+test('two people with the same full name can both register', function () {
+    Storage::fake('public');
+    User::factory()->create(['full_name' => 'Ahmed Test', 'phone' => '777000001', 'identity_number' => '1111111111']);
+
+    $this->post('/api/register', registerPayload())
+        ->assertCreated()
+        ->assertJsonPath('user.full_name', 'Ahmed Test');
+});
+
+test('a deleted account does not block re-registering the same phone and identity', function () {
+    Storage::fake('public');
+    $deleted = User::factory()->create(['phone' => '777123456', 'identity_number' => '1234567890']);
+    $deleted->delete();
+
+    $this->post('/api/register', registerPayload())
+        ->assertCreated()
+        ->assertJsonPath('user.phone', '777123456');
+});
+
+test('an active account still blocks a duplicate identity number', function () {
+    Storage::fake('public');
+    User::factory()->create(['phone' => '777000002', 'identity_number' => '1234567890']);
+
+    $this->post('/api/register', registerPayload())
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('identity_number')
+        ->assertJsonPath('errors.identity_number.0', 'رقم الهوية مسجل مسبقاً لحساب آخر.');
+});

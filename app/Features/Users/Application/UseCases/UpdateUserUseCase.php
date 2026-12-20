@@ -3,6 +3,7 @@
 namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
+use App\Features\Users\Application\Services\IdentityImageStorage;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use Illuminate\Http\UploadedFile;
@@ -11,6 +12,7 @@ class UpdateUserUseCase
 {
     public function __construct(
         private readonly UserRepositoryInterface $users,
+        private readonly IdentityImageStorage $identityImages = new IdentityImageStorage,
     ) {}
 
     public function execute(int $userId, UpdateUserDTO $dto): UserEntity
@@ -26,7 +28,7 @@ class UpdateUserUseCase
     private function resolveImage(UploadedFile|string|null $image): ?string
     {
         if ($image instanceof UploadedFile) {
-            return $image->store('identity', config('filesystems.uploads_disk', 'public'));
+            return $this->identityImages->store($image);
         }
 
         return is_string($image) && $image !== '' ? $image : null;

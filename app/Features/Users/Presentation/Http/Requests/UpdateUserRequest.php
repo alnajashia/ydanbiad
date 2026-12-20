@@ -35,18 +35,29 @@ class UpdateUserRequest extends FormRequest
         $userId = $this->route('user');
 
         return [
-            'full_name' => ['sometimes', 'string', 'max:255', Rule::unique('users', 'full_name')->ignore($userId)],
-            'phone' => ['sometimes', 'string', new PhoneNumberRule, Rule::unique('users', 'phone')->ignore($userId)],
+            'full_name' => ['sometimes', 'string', 'max:255'->ignore($userId)],
+            'phone' => ['sometimes', 'string', new PhoneNumberRule, Rule::unique('users', 'phone')->ignore($userId)->whereNull('deleted_at')],
             'password' => ['sometimes', 'string', 'min:8'],
             'gender' => ['nullable', new Enum(Gender::class)],
             'status' => ['nullable', new Enum(UserStatus::class)],
             'identity_type' => ['nullable', new Enum(IdentityType::class)],
-            'identity_number' => ['nullable', 'string', 'max:100', Rule::unique('users', 'identity_number')->ignore($userId)],
+            'identity_number' => ['nullable', 'string', 'max:100', Rule::unique('users', 'identity_number')->ignore($userId)->whereNull('deleted_at')],
             'identity_front_image' => ['nullable', new IdentityImageRule],
             'identity_back_image' => ['nullable', new IdentityImageRule],
             'identity_expiry_date' => ['nullable', 'date'],
             'account_verified_at' => ['nullable', 'date'],
             'role' => ['nullable', new Enum(UserRole::class)],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'phone.unique' => 'رقم الهاتف مسجل مسبقاً لحساب آخر.',
+            'identity_number.unique' => 'رقم الهوية مسجل مسبقاً لحساب آخر.',
         ];
     }
 }
