@@ -59,14 +59,15 @@ class UserResource extends JsonResource
             return null;
         }
 
-        $diskName = config('filesystems.uploads_disk', 'public');
-        $disk = Storage::disk($diskName);
-
-        if ($diskName === 'public') {
-            return $disk->exists($path) ? $path : null;
-        }
+        $diskName = (string) config('filesystems.uploads_disk', 'public');
 
         try {
+            $disk = Storage::disk($diskName);
+
+            if ($diskName === 'public') {
+                return $disk->exists($path) ? $path : null;
+            }
+
             return $disk->temporaryUrl($path, now()->addMinutes(15));
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Failed to sign identity image temporary URL', [
