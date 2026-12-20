@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Presentation\Http\Controllers;
 
+use App\Features\Users\Application\Services\RegistrationRateLimiter;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\PhoneVerification;
 use App\Http\Controllers\Controller;
@@ -24,6 +25,10 @@ use Illuminate\Validation\ValidationException;
  */
 class DirectUploadController extends Controller
 {
+    public function __construct(
+        private readonly RegistrationRateLimiter $registrationRateLimiter,
+    ) {}
+
     private const PRESIGN_TTL_MINUTES = 10;
 
     private const MAX_FILE_BYTES = 5_242_880; // 5 MB
@@ -62,6 +67,13 @@ class DirectUploadController extends Controller
             throw ValidationException::withMessages([
                 'phone_verification_token' => ['The phone number has not been verified.'],
             ]);
+        }
+
+        // Same fair phone+IP limit as registration itself; the old
+        // per-IP route throttle blocked shared networks here too.
+        $limited = $this->registrationRateLimiter->checkPresign($phone, $request->ip());
+        if ($limited !== null) {
+            return $limited;
         }
 
         return $this->issuePresignedPut($data['content_type'], (int) $data['file_size']);
