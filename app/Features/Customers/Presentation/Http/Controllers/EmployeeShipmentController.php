@@ -234,7 +234,7 @@ class EmployeeShipmentController extends Controller
         $branch = Branch::query()->find($employee->branchId);
 
         if ($branch === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $customer = Customer::query()->find($customerId);
@@ -258,7 +258,7 @@ class EmployeeShipmentController extends Controller
         ]);
 
         if (! $allowed) {
-            abort(403, 'This shipment is outside your branch\'s create permission scope.');
+            abort(403, __('errors.shipment_outside_branch'));
         }
     }
 
@@ -283,7 +283,7 @@ class EmployeeShipmentController extends Controller
         $branch = Branch::query()->find($employee->branchId);
 
         if ($branch === null || ! $model->matchesBranchShipmentScope($branch, $action)) {
-            abort(403, "This shipment is outside your branch's {$action} permission scope.");
+            abort(403, __('errors.shipment_outside_branch'));
         }
 
         return $model;
@@ -312,7 +312,7 @@ class EmployeeShipmentController extends Controller
         $employee = $this->employees->findByUserId($user->id);
 
         if ($employee === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $employee;

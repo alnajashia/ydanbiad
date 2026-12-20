@@ -32,7 +32,7 @@ class BranchEmployeeAuthorizer
             : null;
 
         if ($employee === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $employee->branchId;
@@ -43,7 +43,7 @@ class BranchEmployeeAuthorizer
         $ownBranchId = $this->ownBranchId($actor);
 
         if ($ownBranchId !== null && $ownBranchId !== $branchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 }

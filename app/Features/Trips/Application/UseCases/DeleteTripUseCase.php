@@ -29,7 +29,7 @@ class DeleteTripUseCase
 
         if (! in_array($trip->status, [TripStatus::Scheduled, TripStatus::Cancelled], true)) {
             throw ValidationException::withMessages([
-                'status' => ['Only a scheduled or cancelled trip can be deleted.'],
+                'status' => [__('errors.trip_delete_scheduled_or_cancelled_only')],
             ]);
         }
 

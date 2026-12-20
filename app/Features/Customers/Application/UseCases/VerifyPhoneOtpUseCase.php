@@ -27,13 +27,13 @@ class VerifyPhoneOtpUseCase
 
         if ($record === null || $record->isCodeExpired()) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is expired or not requested.'],
+                'code' => [__('errors.code_expired_or_not_requested')],
             ]);
         }
 
         if ($record->attempts >= self::MAX_ATTEMPTS) {
             throw ValidationException::withMessages([
-                'code' => ['Too many incorrect attempts. Please request a new code.'],
+                'code' => [__('errors.code_too_many_attempts')],
             ]);
         }
 
@@ -41,7 +41,7 @@ class VerifyPhoneOtpUseCase
             $record->increment('attempts');
 
             throw ValidationException::withMessages([
-                'code' => ['The verification code is invalid.'],
+                'code' => [__('errors.code_invalid')],
             ]);
         }
 

@@ -40,7 +40,7 @@ class ListPickupQueueUseCase
         $branch = $employee !== null ? Branch::query()->find($employee->branchId) : null;
 
         if ($branch === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $query

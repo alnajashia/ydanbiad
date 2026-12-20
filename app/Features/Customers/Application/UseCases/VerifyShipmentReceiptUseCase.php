@@ -36,7 +36,7 @@ class VerifyShipmentReceiptUseCase
 
         if ($verification === null || $verification->expires_at->isPast()) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
+                'code' => [__('errors.code_invalid_or_expired')],
             ]);
         }
 

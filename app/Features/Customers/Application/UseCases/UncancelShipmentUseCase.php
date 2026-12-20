@@ -26,13 +26,13 @@ class UncancelShipmentUseCase
     {
         if ($shipment->status !== ShipmentStatus::Cancelled || $shipment->previous_status === null) {
             throw ValidationException::withMessages([
-                'status' => ['This shipment is not cancelled.'],
+                'status' => [__('errors.shipment_not_cancelled')],
             ]);
         }
 
         if ($senderScope && $shipment->previous_status !== ShipmentStatus::AwaitingPickup) {
             throw ValidationException::withMessages([
-                'shipment' => ['This cancellation can only be undone by the administration.'],
+                'shipment' => [__('errors.uncancel_admin_only')],
             ]);
         }
 

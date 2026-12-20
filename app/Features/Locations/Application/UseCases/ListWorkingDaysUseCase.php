@@ -24,7 +24,7 @@ class ListWorkingDaysUseCase
         $resolvedBranchId = $this->authorizer->resolveBranchId($actor, $branchId);
 
         if ($resolvedBranchId === null) {
-            abort(422, 'Working days belong to a branch.');
+            abort(422, __('errors.working_days_belong_to_branch'));
         }
 
         $rows = WorkingDay::query()

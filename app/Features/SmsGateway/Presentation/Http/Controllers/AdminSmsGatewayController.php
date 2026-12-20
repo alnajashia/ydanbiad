@@ -37,7 +37,7 @@ class AdminSmsGatewayController extends Controller
     private function ensureAdmin(Request $request): void
     {
         if ($request->user()?->role !== UserRole::Admin) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 

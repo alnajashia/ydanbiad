@@ -36,7 +36,7 @@ class CancelTripUseCase
 
         if ($trip->status !== TripStatus::Scheduled) {
             throw ValidationException::withMessages([
-                'status' => ['Only a scheduled trip can be cancelled.'],
+                'status' => [__('errors.trip_cancel_scheduled_only')],
             ]);
         }
 

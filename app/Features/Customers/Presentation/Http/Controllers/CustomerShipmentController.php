@@ -224,7 +224,7 @@ class CustomerShipmentController extends Controller
             ->first();
 
         if ($model === null) {
-            abort(404, 'Shipment not found.');
+            abort(404, __('errors.shipment_not_found'));
         }
 
         return response()->json(['shipment' => new ShipmentResource($model)]);

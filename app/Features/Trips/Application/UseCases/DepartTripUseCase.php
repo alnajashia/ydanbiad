@@ -39,7 +39,7 @@ class DepartTripUseCase
 
         if ($trip->status !== TripStatus::Scheduled) {
             throw ValidationException::withMessages([
-                'status' => ['Only a scheduled trip can depart.'],
+                'status' => [__('errors.trip_depart_scheduled_only')],
             ]);
         }
 

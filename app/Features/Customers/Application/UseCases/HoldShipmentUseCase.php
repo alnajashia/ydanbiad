@@ -25,7 +25,7 @@ class HoldShipmentUseCase
     {
         if ($shipment->status->isTerminal() || $shipment->status === ShipmentStatus::OnHold) {
             throw ValidationException::withMessages([
-                'status' => ['This shipment cannot be put on hold.'],
+                'status' => [__('errors.shipment_cannot_hold')],
             ]);
         }
 

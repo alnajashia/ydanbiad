@@ -30,7 +30,7 @@ class UnassignShipmentUseCase
 
         if ($trip->status !== TripStatus::Scheduled) {
             throw ValidationException::withMessages([
-                'trip' => ['Shipments can only be removed from a scheduled trip.'],
+                'trip' => [__('errors.trip_unassign_scheduled_only')],
             ]);
         }
 

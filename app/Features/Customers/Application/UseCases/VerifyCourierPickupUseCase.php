@@ -41,7 +41,7 @@ class VerifyCourierPickupUseCase
 
         if ($shipment->status !== ShipmentStatus::AwaitingPickup) {
             throw ValidationException::withMessages([
-                'status' => ['This shipment is not awaiting pickup.'],
+                'status' => [__('errors.shipment_not_awaiting_pickup')],
             ]);
         }
 
@@ -54,7 +54,7 @@ class VerifyCourierPickupUseCase
 
         if ($verification === null || $verification->expires_at->isPast()) {
             throw ValidationException::withMessages([
-                'code' => ['Verification code is invalid or expired.'],
+                'code' => [__('errors.code_invalid_or_expired')],
             ]);
         }
 

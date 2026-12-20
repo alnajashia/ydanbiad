@@ -59,7 +59,7 @@ class VehicleTypeController extends Controller
 
         if (Vehicle::query()->where('type', $type->code)->exists()) {
             throw ValidationException::withMessages([
-                'vehicle_type' => ['This vehicle type is in use and cannot be deleted.'],
+                'vehicle_type' => [__('errors.vehicle_type_in_use')],
             ]);
         }
 

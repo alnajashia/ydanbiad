@@ -21,7 +21,7 @@ class RecipientController extends Controller
         );
 
         if ($recipient === null) {
-            abort(404, 'No registered customer was found for this phone number.');
+            abort(404, __('errors.recipient_not_found'));
         }
 
         return response()->json(['recipient' => $recipient]);

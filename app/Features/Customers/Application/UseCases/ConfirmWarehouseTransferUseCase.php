@@ -40,7 +40,7 @@ class ConfirmWarehouseTransferUseCase
             : null;
 
         if ($keeper === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $shipment = $transfer->shipment;
@@ -48,18 +48,18 @@ class ConfirmWarehouseTransferUseCase
         $holdingBranchId = $shipment->sender_branch_id ?? $shipment->receiver_branch_id;
 
         if ($holdingBranchId !== null && $keeper->branchId !== $holdingBranchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         if ($transfer->status !== WarehouseTransferStatus::Pending) {
             throw ValidationException::withMessages([
-                'transfer' => ['This warehouse transfer has already been confirmed.'],
+                'transfer' => [__('errors.warehouse_transfer_already_confirmed')],
             ]);
         }
 
         if ($shipment->status !== ShipmentStatus::AtSourceBranch) {
             throw ValidationException::withMessages([
-                'shipment' => ['Only a shipment held at the branch can be received into the warehouse.'],
+                'shipment' => [__('errors.warehouse_receive_branch_only')],
             ]);
         }
 

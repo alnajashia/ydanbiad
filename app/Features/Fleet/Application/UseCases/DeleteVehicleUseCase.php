@@ -22,7 +22,7 @@ class DeleteVehicleUseCase
     {
         if ($this->tripAssignments->vehicleHasActiveTrip($vehicleId)) {
             throw ValidationException::withMessages([
-                'vehicle' => ['This vehicle is assigned to an active trip and cannot be deleted.'],
+                'vehicle' => [__('errors.vehicle_assigned_active_trip')],
             ]);
         }
 

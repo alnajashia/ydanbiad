@@ -20,7 +20,7 @@ class EnsurePermission
     public function handle(Request $request, Closure $next, string $code): Response
     {
         if (! $this->permissions->has($request->user(), $code)) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $next($request);

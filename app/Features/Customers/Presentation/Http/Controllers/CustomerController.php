@@ -27,7 +27,7 @@ class CustomerController extends Controller
     {
         $user = $request->user();
         if ($user->role !== UserRole::Admin && $user->role !== UserRole::Employee) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
@@ -39,7 +39,7 @@ class CustomerController extends Controller
         // SEC-001: Scope employee access strictly to customers with shipments touching their branch.
         $branchId = Employee::query()->where('user_id', $user->id)->value('branch_id');
         if ($branchId === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $scoped = Customer::query()
@@ -60,7 +60,7 @@ class CustomerController extends Controller
         $validated = $request->validated();
 
         if ($user->role !== UserRole::Admin && (int) $validated['user_id'] !== (int) $user->id) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $customer = $this->customerService->create(CreateCustomerDTO::toDto($validated));
@@ -88,10 +88,10 @@ class CustomerController extends Controller
                 })
                 ->exists();
             if (! $allowed) {
-                abort(403, 'This action is unauthorized.');
+                abort(403, __('errors.unauthorized'));
             }
         } elseif ($user->role !== UserRole::Admin && $entity->userId !== $user->id) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return response()->json(['customer' => new CustomerResource($entity)]);
@@ -107,7 +107,7 @@ class CustomerController extends Controller
 
         $user = $request->user();
         if ($user->role !== UserRole::Admin && $entity->userId !== $user->id) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $updated = $this->customerService->update($customer, UpdateCustomerDTO::toDto($request->validated()));
@@ -124,7 +124,7 @@ class CustomerController extends Controller
         }
 
         if ($request->user()->role !== UserRole::Admin) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         $this->customerService->delete($customer);

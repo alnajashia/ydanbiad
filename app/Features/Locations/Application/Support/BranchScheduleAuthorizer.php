@@ -33,11 +33,11 @@ class BranchScheduleAuthorizer
             : null;
 
         if ($employee === null) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         if ($requestedBranchId !== null && $requestedBranchId !== $employee->branchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
 
         return $employee->branchId;
@@ -58,7 +58,7 @@ class BranchScheduleAuthorizer
             : null;
 
         if ($employee === null || $employee->branchId !== $branchId) {
-            abort(403, 'This action is unauthorized.');
+            abort(403, __('errors.unauthorized'));
         }
     }
 }

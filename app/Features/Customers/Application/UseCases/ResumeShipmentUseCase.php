@@ -23,7 +23,7 @@ class ResumeShipmentUseCase
     {
         if ($shipment->status !== ShipmentStatus::OnHold || $shipment->previous_status === null) {
             throw ValidationException::withMessages([
-                'status' => ['This shipment is not on hold.'],
+                'status' => [__('errors.shipment_not_on_hold')],
             ]);
         }
 

@@ -25,7 +25,7 @@ class DeleteHolidayUseCase
         // delete it; a branch holiday is deleted by its own manager.
         if ($holiday->branch_id === null) {
             if ($actor->role !== UserRole::Admin) {
-                abort(403, 'This action is unauthorized.');
+                abort(403, __('errors.unauthorized'));
             }
         } else {
             $this->authorizer->resolveBranchId($actor, $holiday->branch_id);
