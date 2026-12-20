@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * SMS outbox (standing rule): rows are stored only — no code anywhere
- * in the system sends them; sending is a separate, later step.
+ * SMS outbox consumed by the self-hosted Android SMS Gateway app
+ * ("يد بيد SMS Sender") via /api/sms-gateway/pending & /report.
  */
 #[Fillable([
     'recipient_phone',
@@ -20,6 +20,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'shipment_id',
     'user_id',
     'status',
+    'attempts',
+    'sim_slot_used',
+    'sent_at',
+    'failed_at',
+    'error_message',
 ])]
 class SmsMessage extends Model
 {
@@ -29,6 +34,19 @@ class SmsMessage extends Model
     protected static function newFactory(): SmsMessageFactory
     {
         return SmsMessageFactory::new();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'attempts' => 'integer',
+            'sim_slot_used' => 'integer',
+            'sent_at' => 'datetime',
+            'failed_at' => 'datetime',
+        ];
     }
 
     public function shipment(): BelongsTo

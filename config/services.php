@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+
+    'sms_gateway' => [
+        'key' => env('SMS_GATEWAY_KEY'),
+        'default_sim' => (int) env('SMS_GATEWAY_DEFAULT_SIM', 1),
+        'lock_sim' => filter_var(env('SMS_GATEWAY_LOCK_SIM', false), FILTER_VALIDATE_BOOLEAN),
+    ],
 ];
