@@ -24,7 +24,7 @@ use Illuminate\Validation\Rule;
  *  - Monitor phone gateway online status & detected SIM cards
  *  - Inspect queued/sent/failed SMS logs, retry failed rows, and queue test SMS
  *  - Manage every registered sender phone separately (multi-device):
- *    per-device enable/block/SIM/poll/delay, delete (tombstone), and
+ *    per-device enable/block/SIM/poll/delay, permanent delete, and
  *    a test message that only that device may claim
  *  - Device accounts: the admin creates an account (username +
  *    password) per sender phone, chooses auto-allow after login or
@@ -108,17 +108,18 @@ class AdminSmsGatewayController extends Controller
         $online = SmsGatewayDevice::query()->get()
             ->contains(fn (SmsGatewayDevice $device): bool => $device->isConnected());
 
-        // Every device row (including deleted tombstones) feeds the
-        // fingerprint, so a device registering, heartbeating, being
-        // blocked/renamed/deleted, or a message changing device all
-        // change the revision and the web page reloads.
-        $devicesFingerprint = SmsGatewayDevice::withTrashed()
+        // Every device row feeds the fingerprint, so a device
+        // registering, heartbeating, being blocked/renamed/deleted,
+        // or a message changing device all change the revision and
+        // the web page reloads. Deletion is permanent, so a deleted
+        // device simply disappears from this list.
+        $devicesFingerprint = SmsGatewayDevice::query()
             ->orderBy('id')
             ->get([
                 'id', 'name', 'enabled', 'connection_blocked',
                 'preferred_sim_slot', 'lock_sim_selection',
                 'poll_interval_seconds', 'send_delay_ms',
-                'last_heartbeat_at', 'updated_at', 'deleted_at',
+                'last_heartbeat_at', 'updated_at',
                 'username', 'auto_allow', 'approved_at', 'approved_by',
                 'device_token_hash', 'last_login_at',
             ])
@@ -134,7 +135,6 @@ class AdminSmsGatewayController extends Controller
                 $device->last_heartbeat_at?->toIso8601String(),
                 $device->isConnected() ? 'connected' : 'disconnected',
                 $device->updated_at?->toIso8601String(),
-                $device->deleted_at?->toIso8601String(),
                 // Account/login/approval changes (an account being
                 // created or edited, a phone logging in, being
                 // allowed/revoked, or its token rotating at login)
@@ -366,10 +366,17 @@ class AdminSmsGatewayController extends Controller
     }
 
     /**
-     * Delete a device: soft-delete tombstone + connection blocked, so
-     * the same phone can never re-register. Its still-queued/sending
-     * messages are released back to the shared queue instead of being
-     * stranded on a device that will never come back.
+     * Delete a device account permanently: the row is removed
+     * entirely (no soft-delete tombstone), so its username and
+     * bound phone UUID are freed and the admin can immediately
+     * create a new account with the same username.
+     *
+     * Message history is preserved safely: sent/failed messages
+     * keep a snapshot of the device name (`gateway_device_name`)
+     * while their gateway_device_id is nulled by the FK, and
+     * still-queued/sending messages are released back to the
+     * shared queue instead of being stranded on a device that no
+     * longer exists.
      */
     public function destroyDevice(Request $request, int $id): JsonResponse
     {
@@ -378,23 +385,41 @@ class AdminSmsGatewayController extends Controller
         $device = SmsGatewayDevice::query()->findOrFail($id);
 
         DB::transaction(function () use ($device): void {
+            // History: remember which phone sent/failed these, even
+            // though the device row itself is about to disappear.
+            SmsMessage::query()
+                ->where('gateway_device_id', $device->id)
+                ->whereIn('status', ['sent', 'failed'])
+                ->update([
+                    'gateway_device_name' => $device->name ?? $device->username,
+                ]);
+
             SmsMessage::query()
                 ->where('gateway_device_id', $device->id)
                 ->where('status', 'sending')
-                ->update(['gateway_device_id' => null, 'status' => 'queued']);
+                ->update([
+                    'gateway_device_id' => null,
+                    'gateway_device_name' => null,
+                    'status' => 'queued',
+                ]);
 
             SmsMessage::query()
                 ->where('gateway_device_id', $device->id)
                 ->where('status', 'queued')
-                ->update(['gateway_device_id' => null]);
+                ->update([
+                    'gateway_device_id' => null,
+                    'gateway_device_name' => null,
+                ]);
 
-            $device->update(['connection_blocked' => true]);
+            // Permanent delete. The sms_messages FK is nullOnDelete,
+            // so remaining history rows keep their snapshot name
+            // with a null gateway_device_id.
             $device->delete();
         });
 
         return response()->json([
             'ok' => true,
-            'message' => 'تم حذف الجهاز، ولن يتمكن من الاتصال مجدداً.',
+            'message' => 'تم حذف الجهاز نهائياً، ويمكنك إنشاء حساب جديد بنفس اسم المستخدم.',
         ]);
     }
 
@@ -525,8 +550,11 @@ class AdminSmsGatewayController extends Controller
             'data' => collect($page->items())->map(function (SmsMessage $message): array {
                 $row = $message->toArray();
                 // Name of the phone this message is assigned to / was
-                // sent by (kept even after that device is deleted).
-                $row['device_name'] = $message->gatewayDevice?->name;
+                // sent by. Devices are deleted permanently, so after
+                // deletion the snapshot name taken at delete time is
+                // what keeps the history readable.
+                $row['device_name'] = $message->gatewayDevice?->name
+                    ?? $message->gateway_device_name;
                 $row['gateway_device'] = $message->gatewayDevice === null ? null : [
                     'id' => $message->gatewayDevice->id,
                     'name' => $message->gatewayDevice->name,

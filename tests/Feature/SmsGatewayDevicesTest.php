@@ -194,28 +194,71 @@ test('legacy global connection block is retired and never refuses an allowed dev
     expect(SmsGatewayDevice::query()->first()->device_uuid)->toBe($uuid);
 });
 
-test('deleted device cannot log in, register or poll', function () {
+test('deleting a device is permanent, frees its username and keeps history snapshot', function () {
     $uuid = '55555555-5555-4555-8555-555555555555';
     [$admin, $device, $token] = smsBoundDevice($this, $uuid, 'sender1');
+
+    $sent = smsQueuedMessage([
+        'gateway_device_id' => $device->id,
+        'status' => 'sent',
+        'sent_at' => now(),
+    ]);
+    $queued = smsQueuedMessage(['gateway_device_id' => $device->id]);
 
     Sanctum::actingAs($admin);
     $this->deleteJson("/api/admin/sms-gateway/devices/{$device->id}")->assertOk();
 
-    expect($device->refresh()->trashed())->toBeTrue()
-        ->and($device->connection_blocked)->toBeTrue();
+    // No tombstone: the row is gone entirely, so the unique
+    // username/device_uuid are free again.
+    expect(SmsGatewayDevice::query()->find($device->id))->toBeNull()
+        ->and(SmsGatewayDevice::query()->where('username', 'sender1')->exists())->toBeFalse();
 
+    // History survives with a name snapshot and a nulled FK; the
+    // queued message returns to the shared queue unattributed.
+    expect($sent->refresh()->gateway_device_id)->toBeNull()
+        ->and($sent->gateway_device_name)->toBe('Samsung Galaxy A14')
+        ->and($queued->refresh()->gateway_device_id)->toBeNull()
+        ->and($queued->gateway_device_name)->toBeNull()
+        ->and($queued->status)->toBe('queued');
+
+    $this->getJson('/api/admin/sms-gateway/messages')
+        ->assertOk()
+        ->assertJsonPath('data.0.device_name', 'Samsung Galaxy A14');
+
+    // The deleted account is simply gone: old credentials get the
+    // vague invalid-credentials refusal, and its old token/UUID
+    // must log in again (there is nothing to poll as).
     $this->withHeaders(smsDeviceHeaders($uuid))
         ->postJson('/api/sms-gateway/devices/login', [
             'username' => 'sender1',
             'password' => 'device-password',
             'device_uuid' => $uuid,
-        ])->assertForbidden()
-        ->assertJsonPath('code', 'device_deleted');
+        ])->assertUnauthorized()
+        ->assertJsonPath('code', 'invalid_credentials');
 
     $this->withHeaders(smsDeviceHeaders($uuid, $token))
         ->getJson('/api/sms-gateway/pending')
         ->assertForbidden()
-        ->assertJsonPath('code', 'device_deleted');
+        ->assertJsonPath('code', 'device_login_required');
+
+    // The admin can immediately re-create the same username and the
+    // same phone can log in with the fresh account.
+    Sanctum::actingAs($admin);
+    $this->postJson('/api/admin/sms-gateway/devices', [
+        'username' => 'sender1',
+        'password' => 'new-device-password',
+        'auto_allow' => true,
+    ])->assertCreated()
+        ->assertJsonPath('device.username', 'sender1');
+
+    $this->withHeaders(smsDeviceHeaders($uuid))
+        ->postJson('/api/sms-gateway/devices/login', [
+            'username' => 'sender1',
+            'password' => 'new-device-password',
+            'device_uuid' => $uuid,
+            'name' => 'Samsung Galaxy A14',
+        ])->assertOk()
+        ->assertJsonPath('status', 'approved');
 });
 
 test('devices claim only unassigned or own messages and pre-assigned test goes to its device', function () {
@@ -375,9 +418,26 @@ test('admin can list update and delete device accounts with counts', function ()
         ->assertOk()
         ->assertJsonPath('data', []);
 
-    // Queued message was released back to the shared queue.
+    // Permanent delete: no tombstone row remains.
+    expect(SmsGatewayDevice::query()->count())->toBe(0);
+
+    // Queued message was released back to the shared queue, and
+    // sent/failed history keeps the device name snapshot.
     expect($queued->refresh()->gateway_device_id)->toBeNull()
         ->and($queued->status)->toBe('queued');
+
+    $this->getJson('/api/admin/sms-gateway/messages')
+        ->assertOk()
+        ->assertJsonPath('data.0.device_name', 'Samsung Galaxy A14')
+        ->assertJsonPath('data.0.gateway_device_id', null);
+
+    // Same username can be created again right away.
+    $this->postJson('/api/admin/sms-gateway/devices', [
+        'username' => 'sanaa-sender',
+        'password' => 'device-password',
+        'auto_allow' => true,
+    ])->assertCreated()
+        ->assertJsonPath('device.username', 'sanaa-sender');
 });
 
 test('legacy requests without device header or token are refused and take nothing', function () {
