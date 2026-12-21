@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Features\Customers\Application\Services\ReferenceDataVersion;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use Illuminate\Database\Seeder;
@@ -392,5 +393,9 @@ class YemenDistrictsSeeder extends Seeder
         foreach (array_chunk($rows, 150) as $chunk) {
             District::query()->upsert($chunk, ['city_id', 'name_ar'], ['name_en', 'code', 'updated_at']);
         }
+
+        // upsert fires no model events — bump the reference version
+        // so the app picks the districts up immediately.
+        ReferenceDataVersion::bump();
     }
 }
