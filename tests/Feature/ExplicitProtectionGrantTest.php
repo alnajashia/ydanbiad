@@ -98,10 +98,13 @@ test('a plain admin with only the role default cannot use or see protection on a
     $this->patchJson("/api/users/{$target->id}/activate")->assertOk();
 });
 
-test('an explicitly granted system admin can use and see protection, including born-protected creation', function () {
+test('an explicitly granted system admin can use and see protection, and born-protected creation is refused until the grant exists', function () {
     $mainAdmin = User::factory()->admin()->create();
     epSetManageOverride($mainAdmin, true);
     $target = User::factory()->create();
+    // The person being protected must hold إدارة الصلاحيات by
+    // explicit personal grant too.
+    epSetManageOverride($target, true);
 
     expect(app(PermissionService::class)->canUseUserProtection($mainAdmin))->toBeTrue();
 
@@ -114,9 +117,21 @@ test('an explicitly granted system admin can use and see protection, including b
     $this->patchJson("/api/users/{$target->id}/protection", ['is_protected' => true])
         ->assertOk()->assertJsonPath('user.is_protected', true);
 
-    $created = $this->postJson('/api/users', epCreateUserPayload(['is_protected' => true]))
-        ->assertCreated()->assertJsonPath('user.is_protected', true);
-    expect(User::query()->find($created->json('user.id'))->is_protected)->toBeTrue();
+    // A brand-new account cannot hold the explicit grant yet, so
+    // born-protected creation is refused and nobody is created:
+    // create unprotected, grant إدارة الصلاحيات, then protect.
+    $countBefore = User::query()->count();
+    $this->postJson('/api/users', epCreateUserPayload(['is_protected' => true]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('is_protected');
+    expect(User::query()->count())->toBe($countBefore);
+
+    $created = $this->postJson('/api/users', epCreateUserPayload())
+        ->assertCreated()->assertJsonPath('user.is_protected', false);
+    $createdUser = User::query()->find($created->json('user.id'));
+    epSetManageOverride($createdUser, true);
+    $this->patchJson("/api/users/{$createdUser->id}/protection", ['is_protected' => true])
+        ->assertOk()->assertJsonPath('user.is_protected', true);
 
     // Protecting himself, then stopping it himself, still works.
     $this->patchJson("/api/users/{$mainAdmin->id}/protection", ['is_protected' => true])
@@ -237,6 +252,7 @@ test('an explicit deny removes protection power and visibility, and a job deny c
     epSetManageOverride($admin, true);
     $profile = Employee::factory()->create(['user_id' => $admin->id]);
     $target = User::factory()->create();
+    epSetManageOverride($target, true);
 
     // Job deny vs personal explicit grant: the personal grant wins
     // (existing precedence), so protection stays his.
@@ -269,6 +285,7 @@ test('is_protected is hidden in employee and activity-log responses for non-expl
     epSetManageOverride($mainAdmin, true);
     $plainAdmin = User::factory()->admin()->create();
     $employee = User::factory()->employee()->create();
+    epSetManageOverride($employee, true);
 
     Sanctum::actingAs($mainAdmin);
     $this->patchJson("/api/users/{$employee->id}/protection", ['is_protected' => true])->assertOk();

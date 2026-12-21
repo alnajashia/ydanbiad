@@ -67,6 +67,7 @@ return [
     'user_protected' => 'This account is protected, so nobody else can edit, activate, suspend, delete it, or change its permissions or password. Only the account owner can modify it.',
     'user_protect_admin_only' => 'Only a system admin explicitly granted the permissions-management permission can protect an account or stop its protection; no other user can protect his own or anyone else’s account.',
     'user_unprotect_self_only' => 'Only the account owner himself can remove the protection from this account.',
+    'user_protect_target_requires_permissions_manage' => 'This user cannot be protected because he does not hold the “Manage permissions” permission. Grant him the “Manage permissions” permission first, then try protecting his account again.',
     'users_activate_permission_required' => 'You do not have permission to activate or suspend users. Ask the system admin for it.',
     'permissions_grant_beyond_own' => 'You cannot grant a permission you do not hold yourself. A permission withheld from you cannot be granted to anyone else.',
     'admin_account_manage_only' => 'Creating a system admin account, or editing, deleting, suspending, or changing the password, phone, or role of another admin, is reserved to a system admin who holds “Manage permissions”.',
