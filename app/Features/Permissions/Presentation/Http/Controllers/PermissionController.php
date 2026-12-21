@@ -12,7 +12,38 @@ use Illuminate\Http\Request;
 
 class PermissionController extends Controller
 {
+    /**
+     * إدارة الصلاحيات itself. Routes require this permission (admin
+     * bypasses); the guards below stop a non-admin holder from
+     * escalating: he cannot grant/revoke permissions.manage (that is
+     * the admin's call), cannot edit his own overrides, his own
+     * job's overrides, or his own role's defaults (each would let
+     * him grant himself everything), and cannot touch an admin.
+     */
+    private const MANAGE_CODE = 'permissions.manage';
+
     public function __construct(private PermissionService $permissions) {}
+
+    private function actorIsAdmin(Request $request): bool
+    {
+        return $request->user()?->role?->value === 'admin';
+    }
+
+    /**
+     * @param  array<string, bool|null>  $overrides
+     */
+    private function guardOverrides(Request $request, array $overrides): void
+    {
+        if ($this->actorIsAdmin($request)) {
+            return;
+        }
+
+        abort_if(
+            array_key_exists(self::MANAGE_CODE, $overrides),
+            403,
+            __('errors.permissions_manage_admin_only'),
+        );
+    }
 
     /**
      * Catalog + role defaults, for the admin permissions UI.
@@ -81,6 +112,15 @@ class PermissionController extends Controller
             'overrides.*' => ['nullable', 'boolean'],
         ]);
 
+        $this->guardOverrides($request, $validated['overrides']);
+
+        abort_if(
+            ! $this->actorIsAdmin($request)
+                && $this->permissions->jobIdFor($request->user()) === $job->id,
+            403,
+            __('errors.permissions_self_edit_forbidden'),
+        );
+
         $this->permissions->setJobOverrides($job, $validated['overrides']);
 
         return $this->showForJob($job);
@@ -96,6 +136,21 @@ class PermissionController extends Controller
             'overrides' => ['required', 'array'],
             'overrides.*' => ['nullable', 'boolean'],
         ]);
+
+        $this->guardOverrides($request, $validated['overrides']);
+
+        if (! $this->actorIsAdmin($request)) {
+            abort_if(
+                $user->role?->value === 'admin',
+                403,
+                __('errors.permissions_admin_target'),
+            );
+            abort_if(
+                $request->user()?->id === $user->id,
+                403,
+                __('errors.permissions_self_edit_forbidden'),
+            );
+        }
 
         $this->permissions->setOverrides($user, $validated['overrides']);
 
@@ -129,6 +184,29 @@ class PermissionController extends Controller
             'permissions' => ['present', 'array'],
             'permissions.*' => ['string'],
         ]);
+
+        if (! $this->actorIsAdmin($request)) {
+            abort_if(
+                $request->user()?->role?->value === $role,
+                403,
+                __('errors.permissions_self_edit_forbidden'),
+            );
+
+            // Adding or removing permissions.manage from a role's
+            // defaults is granting/revoking إدارة الصلاحيات — admin only.
+            $currentlyGranted = in_array(
+                self::MANAGE_CODE,
+                $this->permissions->roleDefaults()[$role] ?? [],
+                true,
+            );
+            $willBeGranted = in_array(self::MANAGE_CODE, $validated['permissions'], true);
+
+            abort_if(
+                $currentlyGranted !== $willBeGranted,
+                403,
+                __('errors.permissions_manage_admin_only'),
+            );
+        }
 
         $this->permissions->setRoleDefaults($role, $validated['permissions']);
 

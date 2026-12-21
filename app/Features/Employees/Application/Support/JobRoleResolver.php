@@ -43,6 +43,29 @@ final class JobRoleResolver
         UserRole::Driver,
     ];
 
+    /**
+     * Every system employee except the admin must belong to a branch
+     * to log in / use the API (Ahmed's rule: جميع موظفي النظام عدا
+     * المدير لا يسجلون الدخول إلا إذا كانوا مرتبطين بفرع). Staff
+     * roles are exactly STAFF_ROLES (employee, branch manager,
+     * warehouse keeper, courier, driver — kind decided by job);
+     * admin is exempt and customers are not employees. A staff
+     * account with no employee profile, or a profile whose branch
+     * was cleared, counts as not assigned.
+     */
+    public static function staffWithoutBranch(User $user): bool
+    {
+        if (! in_array($user->role, self::STAFF_ROLES, true)) {
+            return false;
+        }
+
+        $branchId = $user->relationLoaded('employee')
+            ? $user->employee?->branch_id
+            : Employee::query()->where('user_id', $user->id)->value('branch_id');
+
+        return $branchId === null;
+    }
+
     public static function roleForJobName(?string $jobName): UserRole
     {
         return self::ROLE_BY_JOB[self::normalize($jobName)] ?? UserRole::Employee;

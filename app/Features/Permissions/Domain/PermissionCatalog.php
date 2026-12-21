@@ -65,7 +65,13 @@ final class PermissionCatalog
             // Oversight
             'reports.view' => ['label' => 'عرض التقارير ولوحة المعلومات', 'group' => 'الإشراف'],
             'activity_logs.view' => ['label' => 'عرض سجل النشاط', 'group' => 'الإشراف'],
-            'settings.manage' => ['label' => 'إدارة الصلاحيات والإعدادات', 'group' => 'الإشراف'],
+            // إدارة الصلاحيات: view/edit role defaults and per-employee
+            // / per-job overrides. Granted to NO role by default — the
+            // admin grants it to a specific employee (or withholds it);
+            // admins bypass. See PermissionController for the
+            // anti-escalation guards on non-admin holders.
+            'permissions.manage' => ['label' => 'إدارة الصلاحيات', 'group' => 'الإشراف'],
+            'settings.manage' => ['label' => 'إدارة الإعدادات', 'group' => 'الإشراف'],
         ];
     }
 

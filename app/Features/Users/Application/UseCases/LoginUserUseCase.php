@@ -4,9 +4,10 @@ namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Audit\Infrastructure\Persistence\Models\ActivityLog;
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Users\Application\DTOs\LoginDTO;
-use App\Features\Users\Application\Services\AuthRateLimiter;
 use App\Features\Users\Application\Services\AuthError;
+use App\Features\Users\Application\Services\AuthRateLimiter;
 use App\Features\Users\Application\Services\TokenService;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
@@ -67,13 +68,23 @@ class LoginUserUseCase
             );
         }
 
+        // Every system employee except the admin must belong to a
+        // branch to log in. Credentials were correct, so say exactly
+        // why and what to do — and issue no token. Like the suspended
+        // case above this is not counted as a rate-limit failure.
+        $userModel = User::query()->find($user->id);
+
+        if ($userModel !== null && JobRoleResolver::staffWithoutBranch($userModel)) {
+            $this->logFailedAttempt($dto->phone->value, 'staff_without_branch');
+
+            AuthError::throwKnown('phone', 'staff_without_branch', 'auth.staff_without_branch');
+        }
+
         // Correct credentials clear this phone's failure bucket.
         // (Suspended / pending accounts above are NOT counted: their
         // password was right, so they keep getting the explicit
         // suspended/pending message instead of a wait.)
         $this->rateLimiter->clear('login', $dto->phone->value);
-
-        $userModel = User::query()->find($user->id);
 
         $this->activity->log($userModel, 'auth.login', $userModel, [], [
             'phone' => $dto->phone->value,
