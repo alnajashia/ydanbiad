@@ -11,7 +11,6 @@ use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynch
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\UseCases\CreateUserUseCase;
 use App\Features\Users\Domain\Entities\UserEntity;
-use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\Enums\UserStatus;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use DateTimeImmutable;
@@ -74,6 +73,10 @@ class CreateBranchEmployeeUseCase
         $role = JobRoleResolver::roleForJobName($job->name);
 
         return DB::transaction(function () use ($data, $branchId, $job, $role): array {
+            // An employee account is never born protected through
+            // this path; the admin protects it afterwards if needed.
+            unset($data['is_protected']);
+
             $user = $this->createUser->execute(CreateUserDTO::toDto([
                 ...$data,
                 'status' => UserStatus::Active->value,

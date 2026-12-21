@@ -33,7 +33,15 @@ final class PermissionCatalog
             // Users & employees
             'users.view' => ['label' => 'عرض المستخدمين', 'group' => 'المستخدمون'],
             'users.create' => ['label' => 'إنشاء المستخدمين', 'group' => 'المستخدمون'],
-            'users.edit' => ['label' => 'تعديل المستخدمين وتفعيلهم', 'group' => 'المستخدمون'],
+            'users.edit' => ['label' => 'تعديل المستخدمين', 'group' => 'المستخدمون'],
+            // Split from users.edit (2026-12-21): activating /
+            // suspending an account is its own permission, so an
+            // employee may be allowed to edit users without being
+            // able to activate or suspend them, and vice versa.
+            // The migration backfills users.activate for everyone
+            // who held the old combined users.edit, so nobody's
+            // access changes until an admin separates them.
+            'users.activate' => ['label' => 'تفعيل المستخدمين وإيقافهم', 'group' => 'المستخدمون'],
             'users.delete' => ['label' => 'حذف المستخدمين', 'group' => 'المستخدمون'],
             'employees.view' => ['label' => 'عرض الموظفين', 'group' => 'المستخدمون'],
             'employees.create' => ['label' => 'إنشاء الموظفين', 'group' => 'المستخدمون'],

@@ -11,6 +11,7 @@ use App\Features\Employees\Presentation\Http\Requests\StoreBranchEmployeeRequest
 use App\Features\Employees\Presentation\Http\Requests\StoreExistingBranchEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Resources\EmployeeResource;
 use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
+use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
@@ -88,6 +89,8 @@ class BranchManagerEmployeeController extends Controller
         }
 
         $user = User::query()->findOrFail((int) $data['user_id']);
+
+        UserProtectionGuard::assertActorCanMutate($request->user(), $user);
 
         if (! in_array($user->role, [UserRole::Employee, UserRole::WarehouseKeeper, UserRole::Courier, UserRole::Driver], true)) {
             throw ValidationException::withMessages([

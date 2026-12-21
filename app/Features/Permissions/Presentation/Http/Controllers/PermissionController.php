@@ -5,6 +5,7 @@ namespace App\Features\Permissions\Presentation\Http\Controllers;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Permissions\Domain\PermissionCatalog;
+use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -121,6 +122,19 @@ class PermissionController extends Controller
             __('errors.permissions_self_edit_forbidden'),
         );
 
+        // Job overrides change the effective permissions of every
+        // holder of the job — never over a protected account by
+        // someone other than its owner.
+        abort_if(
+            User::query()
+                ->where('is_protected', true)
+                ->where('id', '!=', $request->user()?->id)
+                ->whereHas('employee', fn ($query) => $query->where('job_id', $job->id))
+                ->exists(),
+            403,
+            __('errors.user_protected'),
+        );
+
         $this->permissions->setJobOverrides($job, $validated['overrides']);
 
         return $this->showForJob($job);
@@ -151,6 +165,10 @@ class PermissionController extends Controller
                 __('errors.permissions_self_edit_forbidden'),
             );
         }
+
+        // A protected account's permissions can only be changed by
+        // its owner — not even by another admin.
+        UserProtectionGuard::assertActorCanMutate($request->user(), $user);
 
         $this->permissions->setOverrides($user, $validated['overrides']);
 
@@ -207,6 +225,19 @@ class PermissionController extends Controller
                 __('errors.permissions_manage_admin_only'),
             );
         }
+
+        // Role defaults change the effective permissions of every
+        // account with that role — never over a protected account
+        // by someone other than its owner.
+        abort_if(
+            User::query()
+                ->where('is_protected', true)
+                ->where('id', '!=', $request->user()?->id)
+                ->where('role', $role)
+                ->exists(),
+            403,
+            __('errors.user_protected'),
+        );
 
         $this->permissions->setRoleDefaults($role, $validated['permissions']);
 

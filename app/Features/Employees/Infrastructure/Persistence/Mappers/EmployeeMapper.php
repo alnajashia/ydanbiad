@@ -27,6 +27,7 @@ final class EmployeeMapper
                 'gender' => $employee->user->gender?->value,
                 'status' => $employee->user->status?->value,
                 'role' => $employee->user->role?->value,
+                'is_protected' => (bool) $employee->user->is_protected,
                 'identity_type' => $employee->user->identity_type?->value,
                 'identity_number' => $employee->user->identity_number,
                 'identity_expiry_date' => $employee->user->identity_expiry_date?->format('Y-m-d'),

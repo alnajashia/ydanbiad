@@ -25,6 +25,7 @@ final readonly class UpdateUserDTO
         public ?DateTimeImmutable $identityExpiryDate = null,
         public ?DateTimeImmutable $accountVerifiedAt = null,
         public ?UserRole $role = null,
+        public ?bool $isProtected = null,
     ) {}
 
     public static function toDto(array $data): self
@@ -43,6 +44,9 @@ final readonly class UpdateUserDTO
             identityExpiryDate: isset($data['identity_expiry_date']) ? new DateTimeImmutable($data['identity_expiry_date']) : null,
             accountVerifiedAt: isset($data['account_verified_at']) ? new DateTimeImmutable($data['account_verified_at']) : null,
             role: isset($data['role']) ? UserRole::from($data['role']) : null,
+            isProtected: array_key_exists('is_protected', $data) && $data['is_protected'] !== null
+                ? filter_var($data['is_protected'], FILTER_VALIDATE_BOOLEAN)
+                : null,
         );
     }
 
@@ -64,6 +68,7 @@ final readonly class UpdateUserDTO
             identityExpiryDate: $this->identityExpiryDate,
             accountVerifiedAt: $this->accountVerifiedAt,
             role: $this->role,
+            isProtected: $this->isProtected,
         );
     }
 
@@ -122,6 +127,10 @@ final readonly class UpdateUserDTO
 
         if ($this->role !== null) {
             $data['role'] = $this->role->value;
+        }
+
+        if ($this->isProtected !== null) {
+            $data['is_protected'] = $this->isProtected;
         }
 
         return $data;

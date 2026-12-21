@@ -25,6 +25,7 @@ final readonly class UserEntity
         public DateTimeImmutable $identityExpiryDate,
         public ?DateTimeImmutable $accountVerifiedAt,
         public UserRole $role,
+        public bool $isProtected = false,
         public ?CustomerEntity $customer = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
@@ -52,6 +53,4 @@ final readonly class UserEntity
     {
         return $this->isActive();
     }
-
-  
 }

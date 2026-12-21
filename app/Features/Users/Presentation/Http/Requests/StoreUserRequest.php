@@ -45,6 +45,7 @@ class StoreUserRequest extends FormRequest
             'identity_expiry_date' => ['required', 'date'],
             'account_verified_at' => ['nullable', 'date'],
             'role' => ['nullable', new Enum(UserRole::class)],
+            'is_protected' => ['sometimes', 'boolean'],
         ];
     }
 

@@ -32,6 +32,7 @@ use Laravel\Sanctum\HasApiTokens;
     'identity_expiry_date',
     'account_verified_at',
     'role',
+    'is_protected',
     'created_by',
     'updated_by',
 ])]
@@ -79,6 +80,7 @@ class User extends Authenticatable
             'identity_expiry_date' => 'date',
             'account_verified_at' => 'datetime',
             'role' => UserRole::class,
+            'is_protected' => 'boolean',
             'password' => 'hashed',
         ];
     }

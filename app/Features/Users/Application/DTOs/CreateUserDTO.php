@@ -25,6 +25,7 @@ final readonly class CreateUserDTO
         public UserStatus $status = UserStatus::Suspended,
         public ?DateTimeImmutable $accountVerifiedAt = null,
         public UserRole $role = UserRole::Customer,
+        public bool $isProtected = false,
     ) {}
 
     public static function toDto(array $data): self
@@ -43,6 +44,7 @@ final readonly class CreateUserDTO
             status: isset($data['status']) ? UserStatus::from($data['status']) : UserStatus::Suspended,
             accountVerifiedAt: isset($data['account_verified_at']) ? new DateTimeImmutable($data['account_verified_at']) : null,
             role: isset($data['role']) ? UserRole::from($data['role']) : UserRole::Customer,
+            isProtected: filter_var($data['is_protected'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
     }
 
@@ -64,6 +66,7 @@ final readonly class CreateUserDTO
             status: $this->status,
             accountVerifiedAt: $this->accountVerifiedAt,
             role: $this->role,
+            isProtected: $this->isProtected,
         );
     }
 
@@ -85,6 +88,7 @@ final readonly class CreateUserDTO
             'identity_expiry_date' => $this->identityExpiryDate->format('Y-m-d'),
             'account_verified_at' => $this->accountVerifiedAt?->format('Y-m-d H:i:s'),
             'role' => $this->role->value,
+            'is_protected' => $this->isProtected,
         ];
     }
 }

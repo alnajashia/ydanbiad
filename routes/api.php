@@ -156,8 +156,15 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::apiResource('users', UserController::class)->only(['store'])->middleware(['permission:users.create', 'idempotent']);
             Route::apiResource('users', UserController::class)->only(['update'])->middleware('permission:users.edit');
             Route::apiResource('users', UserController::class)->only(['destroy'])->middleware('permission:users.delete');
-            Route::patch('/users/{user}/activate', [UserController::class, 'activate'])->middleware('permission:users.edit');
-            Route::patch('/users/{user}/suspend', [UserController::class, 'suspend'])->middleware('permission:users.edit');
+            // Activation/suspension is its own permission, split from
+            // users.edit: editing a user no longer implies being able
+            // to activate or suspend him, and vice versa.
+            Route::patch('/users/{user}/activate', [UserController::class, 'activate'])->middleware('permission:users.activate');
+            Route::patch('/users/{user}/suspend', [UserController::class, 'suspend'])->middleware('permission:users.activate');
+            // Account protection flag: no permission middleware — the
+            // guard inside decides (on = admin role only, off = the
+            // account owner himself only).
+            Route::patch('/users/{user}/protection', [UserController::class, 'protection']);
 
             // Admin job-title management (jobs table backing employee profiles)
             Route::apiResource('jobs', JobController::class)->middleware(['permission:jobs.manage', 'idempotent']);

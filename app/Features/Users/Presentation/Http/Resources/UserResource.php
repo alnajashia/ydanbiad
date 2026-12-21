@@ -5,6 +5,7 @@ namespace App\Features\Users\Presentation\Http\Resources;
 use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class UserResource extends JsonResource
@@ -39,6 +40,7 @@ class UserResource extends JsonResource
             'identity_expiry_date' => $this->identityExpiryDate->format('Y-m-d'),
             'account_verified_at' => $this->accountVerifiedAt?->format(DATE_ATOM),
             'role' => $this->role->value,
+            'is_protected' => $this->isProtected,
             'customer' => $this->customer !== null ? new CustomerResource($this->customer) : null,
             'created_at' => $this->createdAt?->format(DATE_ATOM),
             'updated_at' => $this->updatedAt?->format(DATE_ATOM),
@@ -70,7 +72,7 @@ class UserResource extends JsonResource
 
             return $disk->temporaryUrl($path, now()->addMinutes(15));
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Failed to sign identity image temporary URL', [
+            Log::warning('Failed to sign identity image temporary URL', [
                 'disk' => $diskName,
                 'error' => $e->getMessage(),
             ]);

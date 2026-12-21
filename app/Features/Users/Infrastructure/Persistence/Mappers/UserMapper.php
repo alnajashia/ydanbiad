@@ -24,6 +24,7 @@ final class UserMapper
             identityExpiryDate: $user->identity_expiry_date->toDateTimeImmutable(),
             accountVerifiedAt: $user->account_verified_at?->toDateTimeImmutable(),
             role: $user->role,
+            isProtected: (bool) $user->is_protected,
             customer: $user->relationLoaded('customer') && $user->customer !== null
                 ? CustomerMapper::toEntity($user->customer->setRelation('user', $user))
                 : null,
