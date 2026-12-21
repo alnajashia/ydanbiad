@@ -54,6 +54,29 @@ class ShipmentPricingService
      */
     public function priceForActualWeight(Shipment $shipment, float $actualWeight, ?int $senderBranchId = null): array
     {
+        $preview = $this->breakdownForActualWeight($shipment, $actualWeight, $senderBranchId);
+
+        return [
+            'price_id' => $preview['price_id'],
+            'total_weight' => $preview['breakdown']->totalWeight,
+            'total_price' => $preview['breakdown']->total,
+        ];
+    }
+
+    /**
+     * The same calculation as priceForActualWeight(), exposed as a
+     * breakdown WITHOUT persisting anything. The courier weighs the
+     * shipment and shows the sender the system price BEFORE the
+     * sender's pickup code is verified — at that point the shipment
+     * still has no recorded weight or price, so the price screen
+     * must ask for this preview instead of reading total_price
+     * (which is still null and rendered as 0 by old clients).
+     * Verify-pickup then records the weight and the very same total.
+     *
+     * @return array{price_id: ?int, breakdown: ShipmentPriceBreakdown}
+     */
+    public function breakdownForActualWeight(Shipment $shipment, float $actualWeight, ?int $senderBranchId = null): array
+    {
         $senderBranchId ??= $shipment->sender_branch_id;
         $senderBranchCityId = $senderBranchId !== null
             ? Branch::query()->whereKey($senderBranchId)->value('city_id')
@@ -81,18 +104,23 @@ class ShipmentPricingService
 
         return [
             'price_id' => $shippingPrice?->id,
-            'total_weight' => $totalWeight,
-            'total_price' => $this->calculate($shippingPrice, $pickupFee, $totalWeight, $homePickup)->total,
+            'breakdown' => $this->calculate($shippingPrice, $pickupFee, $totalWeight, $homePickup),
         ];
     }
 
     public function calculate(?ShippingPrice $shippingPrice, float $pickupFee, float $totalWeight, bool $homePickup = false): ShipmentPriceBreakdown
     {
-        $pricePerKg = $shippingPrice?->price_per_kg !== null
+        // A missing row — or a row whose price_per_kg is 0, which
+        // prices nothing — falls back to the default per-kg rate.
+        // A weighed shipment must never total 0.
+        $rowPricePerKg = $shippingPrice?->price_per_kg !== null
             ? (float) $shippingPrice->price_per_kg
+            : null;
+        $pricePerKg = $rowPricePerKg !== null && $rowPricePerKg > 0
+            ? $rowPricePerKg
             : self::DEFAULT_PRICE_PER_KG;
         $weightCharge = $pricePerKg * $totalWeight;
-        $deliveryFee = $homePickup ? $pickupFee : 0.0;
+        $deliveryFee = $homePickup ? max(0.0, $pickupFee) : 0.0;
 
         return new ShipmentPriceBreakdown(
             pricePerKg: $pricePerKg,

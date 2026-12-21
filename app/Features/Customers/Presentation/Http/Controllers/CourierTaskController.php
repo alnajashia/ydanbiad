@@ -2,6 +2,7 @@
 
 namespace App\Features\Customers\Presentation\Http\Controllers;
 
+use App\Features\Customers\Application\Services\ShipmentPricingService;
 use App\Features\Customers\Application\UseCases\StartCourierDeliveryUseCase;
 use App\Features\Customers\Application\UseCases\VerifyCourierPickupUseCase;
 use App\Features\Customers\Domain\Enums\CourierTaskKind;
@@ -35,6 +36,7 @@ class CourierTaskController extends Controller
     public function __construct(
         private readonly VerifyCourierPickupUseCase $verifyPickup,
         private readonly StartCourierDeliveryUseCase $startDelivery,
+        private readonly ShipmentPricingService $pricing,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -91,6 +93,49 @@ class CourierTaskController extends Controller
         return response()->json([
             'shipment' => new ShipmentResource($model),
             'task_kind' => $this->taskKindFor($request->user()->id, $model),
+        ]);
+    }
+
+    /**
+     * POST /courier/tasks/{id}/price-preview — the system price for
+     * the weight the courier just weighed, shown to the sender
+     * BEFORE the pickup code is verified. Read-only: nothing is
+     * recorded (weight/price stay null, sender branch unassigned)
+     * until verify-pickup sends the same actual_weight, which then
+     * stores exactly this total. Source city is the pickup city
+     * (the sender branch is still null pre-receipt); a route with
+     * no price row uses the default per-kg rate, so a weighed
+     * shipment never previews as 0.
+     */
+    public function pricePreview(Request $request, int $shipment): JsonResponse
+    {
+        $validated = $request->validate([
+            'actual_weight' => ['required', 'numeric', 'min:0.01', 'max:50000'],
+        ]);
+
+        $model = Shipment::query()
+            ->where('id', $shipment)
+            ->where('pickup_courier_id', $request->user()->id)
+            ->where('status', ShipmentStatus::AwaitingPickup)
+            ->first();
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        $breakdown = $this->pricing->breakdownForActualWeight(
+            $model,
+            (float) $validated['actual_weight'],
+        )['breakdown'];
+
+        return response()->json([
+            'price' => [
+                'price_per_kg' => $breakdown->pricePerKg,
+                'total_weight' => $breakdown->totalWeight,
+                'shipping_charge' => $breakdown->weightCharge,
+                'delivery_fee' => $breakdown->deliveryFee,
+                'total_price' => $breakdown->total,
+            ],
         ]);
     }
 
