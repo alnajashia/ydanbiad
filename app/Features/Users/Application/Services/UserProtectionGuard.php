@@ -2,6 +2,7 @@
 
 namespace App\Features\Users\Application\Services;
 
+use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 
@@ -15,9 +16,11 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
  * account owner himself keeps full control of his own account,
  * including changing his own password and turning protection off.
  *
- * Turning protection ON is reserved to the admin role (there is no
- * grantable permission for it, so it cannot be delegated into an
- * escalation path, and a non-admin can never protect himself).
+ * Turning protection ON is reserved to a full admin — admin role
+ * with إدارة الصلاحيات effectively held, not explicitly denied.
+ * Otherwise an admin whose permissions were withheld could protect
+ * himself and lock the main admin out of ever editing him again,
+ * and a non-admin could protect himself.
  * Turning it OFF is reserved to the account owner himself — another
  * admin cannot strip the main admin's protection.
  *
@@ -62,8 +65,9 @@ final class UserProtectionGuard
 
     /**
      * Who may flip the protection flag itself:
-     * - on:  the admin role only (including on his own account);
-     *        a non-admin can never protect himself or anyone else.
+     * - on:  a full admin only (admin role + permissions.manage not
+     *        denied; including on his own account); a non-admin or a
+     *        denied admin can never protect himself or anyone else.
      * - off: the account owner himself only; nobody else — not even
      *        another admin — can remove someone's protection.
      * Setting the flag to the value it already has is a no-op and is
@@ -78,7 +82,9 @@ final class UserProtectionGuard
 
         if ($protected) {
             abort_unless(
-                $actor !== null && $actor->role === UserRole::Admin,
+                $actor !== null
+                    && $actor->role === UserRole::Admin
+                    && app(PermissionService::class)->has($actor, 'permissions.manage'),
                 403,
                 __('errors.user_protect_admin_only'),
             );

@@ -3,6 +3,7 @@
 namespace App\Features\SmsGateway\Presentation\Http\Controllers;
 
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
+use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewayDevice;
 use App\Features\SmsGateway\Infrastructure\Persistence\Models\SmsGatewaySetting;
 use App\Features\Users\Domain\Enums\UserRole;
@@ -34,9 +35,18 @@ use Illuminate\Validation\Rule;
  */
 class AdminSmsGatewayController extends Controller
 {
+    public function __construct(private readonly PermissionService $permissions) {}
+
+    /**
+     * SMS controls are part of إدارة الإعدادات: admin role AND the
+     * settings.manage permission effectively held. An admin explicitly
+     * denied settings.manage is blocked here too (defense in depth
+     * behind the route middleware, on every action).
+     */
     private function ensureAdmin(Request $request): void
     {
-        if ($request->user()?->role !== UserRole::Admin) {
+        if ($request->user()?->role !== UserRole::Admin
+            || ! $this->permissions->has($request->user(), 'settings.manage')) {
             abort(403, __('errors.unauthorized'));
         }
     }

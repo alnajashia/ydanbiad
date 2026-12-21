@@ -2,6 +2,8 @@
 
 namespace App\Features\Customers\Presentation\Http\Requests;
 
+use App\Features\Permissions\Application\Services\PermissionService;
+use App\Features\Users\Domain\Enums\UserRole;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,6 +11,18 @@ class StoreCustomerRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        // An admin creating a customer record for someone else needs
+        // users.create effectively held (explicit deny blocks him);
+        // checked here so it precedes validation like route
+        // permission middleware does everywhere else.
+        $user = $this->user();
+        $targetUserId = $this->input('user_id');
+
+        if ($user?->role === UserRole::Admin
+            && ($targetUserId === null || (int) $targetUserId !== (int) $user->id)) {
+            return app(PermissionService::class)->has($user, 'users.create');
+        }
+
         return true;
     }
 

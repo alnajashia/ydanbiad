@@ -8,6 +8,7 @@ use App\Features\Employees\Application\Services\JobService;
 use App\Features\Employees\Presentation\Http\Requests\StoreJobRequest;
 use App\Features\Employees\Presentation\Http\Requests\UpdateJobRequest;
 use App\Features\Employees\Presentation\Http\Resources\JobResource;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Http\Controllers\Controller;
 use App\Http\Support\PaginatorAdapter;
 use Illuminate\Http\JsonResponse;
@@ -45,8 +46,28 @@ class JobController extends Controller
         return response()->json(['job' => new JobResource($entity)]);
     }
 
+    /**
+     * Renaming/deleting a job changes the role and job permissions
+     * of everyone holding it — never over a protected account by
+     * someone other than its owner.
+     */
+    private function guardProtectedHolder(Request $request, int $job): void
+    {
+        abort_if(
+            User::query()
+                ->where('is_protected', true)
+                ->where('id', '!=', $request->user()?->id)
+                ->whereHas('employee', fn ($query) => $query->where('job_id', $job))
+                ->exists(),
+            403,
+            __('errors.user_protected'),
+        );
+    }
+
     public function update(UpdateJobRequest $request, int $job): JsonResponse
     {
+        $this->guardProtectedHolder($request, $job);
+
         $entity = $this->jobService->find($job);
 
         if ($entity === null) {
@@ -58,8 +79,10 @@ class JobController extends Controller
         return response()->json(['job' => new JobResource($updated)]);
     }
 
-    public function destroy(int $job): JsonResponse
+    public function destroy(Request $request, int $job): JsonResponse
     {
+        $this->guardProtectedHolder($request, $job);
+
         $entity = $this->jobService->find($job);
 
         if ($entity === null) {

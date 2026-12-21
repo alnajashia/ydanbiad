@@ -13,7 +13,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * Effective permission = per-user override ?? job grant/deny (via the
  * employee's job title) ?? role default.
- * Admins bypass everything (all permissions effective).
+ *
+ * An admin's role default is "everything", but an EXPLICIT deny always
+ * wins over that default: if the main admin withholds إدارة الإعدادات
+ * or إدارة الصلاحيات from another admin (per-user override, or a deny
+ * on that admin's job), the denied admin is blocked exactly like any
+ * other user. There is no admin bypass around an explicit deny —
+ * has()/effectiveFor() are the single server-side authority and every
+ * route, controller guard and frontend menu reads from them.
  *
  * Results are cached per-request in memory and in Laravel's Cache store
  * (5 minutes, version-keyed) so protected routes don't hit the database
@@ -25,7 +32,7 @@ class PermissionService
 
     private const VERSION_KEY = 'permissions:cache_version';
 
-    /** @var array<int, array<string, bool>> */
+    /** @var array<int, array{version: int, effective: array<string, bool>}> */
     private array $requestEffectiveCache = [];
 
     public function has(?User $user, string $code): bool
@@ -34,13 +41,24 @@ class PermissionService
             return false;
         }
 
-        if ($user->role?->value === 'admin') {
-            return true;
-        }
-
         $effective = $this->effectiveFor($user);
 
         return (bool) ($effective[$code] ?? false);
+    }
+
+    /**
+     * A "full" admin: admin role AND إدارة الصلاحيات effectively his
+     * (not explicitly denied). Only a full admin may create or promote
+     * another admin, edit/delete/suspend another admin, reset another
+     * user's password or phone, change roles, grant إدارة الصلاحيات,
+     * or turn account protection on. A denied admin keeps only the
+     * permissions that were not withheld from him.
+     */
+    public function isFullAdmin(?User $user): bool
+    {
+        return $user !== null
+            && $user->role?->value === 'admin'
+            && $this->has($user, 'permissions.manage');
     }
 
     /**
@@ -50,16 +68,21 @@ class PermissionService
     {
         $codes = array_keys(PermissionCatalog::all());
 
-        if ($user->role?->value === 'admin') {
-            return array_fill_keys($codes, true);
-        }
-
-        if (isset($this->requestEffectiveCache[$user->id])) {
-            return $this->requestEffectiveCache[$user->id];
-        }
-
         $version = (int) Cache::get(self::VERSION_KEY, 1);
-        $cacheKey = "permissions:v{$version}:user:{$user->id}:role:".($user->role?->value ?? 'none');
+
+        // Version-checked, not just per-instance: a long-lived
+        // instance (or a second instance in the same process) must
+        // never answer with a set computed before a deny was written.
+        if (($this->requestEffectiveCache[$user->id]['version'] ?? null) === $version) {
+            return $this->requestEffectiveCache[$user->id]['effective'];
+        }
+        // The job id is part of the key: moving an employee to another
+        // job changes his job overrides, and a cached set from the old
+        // job must never answer for the new one. Permission writes
+        // bump the version, so a deny applies on the very next request
+        // even with a token issued before the deny.
+        $cacheKey = "permissions:v{$version}:user:{$user->id}:role:".($user->role?->value ?? 'none')
+            .':job:'.($this->jobIdFor($user) ?? 'none');
 
         $resolve = function () use ($user, $codes): array {
             $roleGrants = array_flip(
@@ -81,6 +104,10 @@ class PermissionService
                     $resolved[$code] = (bool) $overrides[$code];
                 } elseif (array_key_exists($code, $jobOverrides)) {
                     $resolved[$code] = (bool) $jobOverrides[$code];
+                } elseif ($user->role?->value === 'admin') {
+                    // Admin default: everything — reached only when no
+                    // explicit per-user or per-job deny exists above.
+                    $resolved[$code] = true;
                 } else {
                     $resolved[$code] = isset($roleGrants[$code]);
                 }
@@ -93,14 +120,17 @@ class PermissionService
             ? $resolve()
             : Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, $resolve);
 
-        return $this->requestEffectiveCache[$user->id] = $effective;
+        $this->requestEffectiveCache[$user->id] = ['version' => $version, 'effective' => $effective];
+
+        return $effective;
     }
 
     /**
      * Default grants per role as stored in the database — the single
      * source of truth the admin role-permissions page edits. Roles
      * with no grants still appear with an empty list; admin is absent
-     * because admins bypass every check.
+     * because the admin default is everything (minus explicit denies,
+     * which live in the per-user / per-job overrides, not here).
      *
      * @return array<string, list<string>>
      */

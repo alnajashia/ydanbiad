@@ -10,7 +10,8 @@ namespace App\Features\Permissions\Domain;
  * granular permissions (plus branch managers viewing their own
  * branch's shipments, which their pages need), so enabling this
  * system changes nothing else until an admin sets a per-employee
- * override. Admins bypass all checks.
+ * override. The admin default is everything, but an explicit
+ * per-user/per-job deny overrides it (see PermissionService).
  */
 final class PermissionCatalog
 {
@@ -75,10 +76,13 @@ final class PermissionCatalog
             'activity_logs.view' => ['label' => 'عرض سجل النشاط', 'group' => 'الإشراف'],
             // إدارة الصلاحيات: view/edit role defaults and per-employee
             // / per-job overrides. Granted to NO role by default — the
-            // admin grants it to a specific employee (or withholds it);
-            // admins bypass. See PermissionController for the
-            // anti-escalation guards on non-admin holders.
+            // admin grants it to a specific employee (or withholds it,
+            // including from another admin, who is then blocked like
+            // anyone else). See PermissionController for the
+            // anti-escalation guards.
             'permissions.manage' => ['label' => 'إدارة الصلاحيات', 'group' => 'الإشراف'],
+            // إدارة الإعدادات: the settings surfaces, including the
+            // SMS gateway admin controls (role:admin + this code).
             'settings.manage' => ['label' => 'إدارة الإعدادات', 'group' => 'الإشراف'],
         ];
     }
@@ -87,7 +91,7 @@ final class PermissionCatalog
      * Default grants per role — the access the old role middleware
      * gave each role, plus shipments.view for branch managers (own
      * branch only, enforced by the shipment handlers). Admin is not
-     * listed: admins bypass.
+     * listed: the admin default is everything minus explicit denies.
      *
      * @return array<string, list<string>>
      */
