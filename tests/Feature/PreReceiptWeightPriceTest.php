@@ -285,9 +285,12 @@ test('courier price preview prices the weighed shipment before the code, without
     ])->assertOk()
         ->assertJsonPath('price.price_per_kg', 500)
         ->assertJsonPath('price.total_weight', 1.1)
-        ->assertJsonPath('price.shipping_charge', 550)
-        ->assertJsonPath('price.delivery_fee', 400)
-        ->assertJsonPath('price.total_price', 950);
+        ->assertJsonPath('price.weight_charge', 550)
+        ->assertJsonPath('price.pickup_fee', 400)
+        ->assertJsonPath('price.shipment_price', 950)
+        ->assertJsonPath('price.delivery_price', null)
+        ->assertJsonPath('price.total_price', 950)
+        ->assertJsonPath('price.grand_total', 950);
 
     // Preview persists nothing: still unweighed, unpriced, no
     // sender branch, still awaiting pickup.
@@ -333,7 +336,8 @@ test('a zero price_per_kg row falls back to the default rate instead of totallin
         'actual_weight' => 1,
     ])->assertOk()
         ->assertJsonPath('price.price_per_kg', 500)
-        ->assertJsonPath('price.shipping_charge', 500)
-        ->assertJsonPath('price.delivery_fee', 400)
-        ->assertJsonPath('price.total_price', 900);
+        ->assertJsonPath('price.weight_charge', 500)
+        ->assertJsonPath('price.pickup_fee', 400)
+        ->assertJsonPath('price.shipment_price', 900)
+        ->assertJsonPath('price.grand_total', 900);
 });
