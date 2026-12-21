@@ -1,5 +1,6 @@
 <?php
 
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Fleet\Domain\Enums\VehicleStatus;
 use App\Features\Fleet\Infrastructure\Persistence\Models\Vehicle;
 use App\Features\Permissions\Infrastructure\Persistence\Models\UserPermission;
@@ -15,6 +16,7 @@ test('a branch manager lists active couriers by name and phone for the assignmen
         'full_name' => 'موصل نشط',
         'phone' => '777111222',
     ]);
+    Employee::factory()->create(['user_id' => $courier->id, 'branch_id' => tripsSourceBranch()->id]);
     Sanctum::actingAs(tripsManagerFor(tripsSourceBranch()));
 
     $this->getJson('/api/branch-manager/couriers')
@@ -28,6 +30,7 @@ test('a branch manager lists active couriers by name and phone for the assignmen
 
 test('the courier roster returns only active users with the courier role', function () {
     $active = User::factory()->courier()->create();
+    Employee::factory()->create(['user_id' => $active->id, 'branch_id' => tripsSourceBranch()->id]);
     User::factory()->courier()->suspended()->create();
     User::factory()->courier()->create(['status' => UserStatus::Inactive]);
     User::factory()->driver()->create();
@@ -64,6 +67,8 @@ test('a branch manager lists active drivers with their vehicles embedded for the
         'full_name' => 'سائق بلا مركبة',
         'phone' => '777555666',
     ]);
+    Employee::factory()->create(['user_id' => $driver->id, 'branch_id' => tripsSourceBranch()->id]);
+    Employee::factory()->create(['user_id' => $driverWithoutVehicle->id, 'branch_id' => tripsSourceBranch()->id]);
     Sanctum::actingAs(tripsManagerFor(tripsSourceBranch()));
 
     $drivers = collect($this->getJson('/api/branch-manager/drivers')->assertOk()->json('drivers'))
@@ -94,6 +99,7 @@ test('a branch manager lists active drivers with their vehicles embedded for the
 
 test('the driver roster returns only active users with the driver role', function () {
     $active = User::factory()->driver()->create();
+    Employee::factory()->create(['user_id' => $active->id, 'branch_id' => tripsSourceBranch()->id]);
     $suspended = User::factory()->driver()->suspended()->create();
     Vehicle::factory()->create(['user_id' => $suspended->id]);
     User::factory()->driver()->create(['status' => UserStatus::Inactive]);

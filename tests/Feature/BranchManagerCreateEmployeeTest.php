@@ -141,7 +141,7 @@ test('the branch manager job catalog excludes the branch manager job', function 
 test('a branch manager assigns an existing account as an employee of his own branch', function () {
     $own = tripsSourceBranch();
     $job = Job::query()->firstOrCreate(['name' => 'موظف استقبال']);
-    $existing = User::factory()->employee()->create();
+    $existing = User::factory()->employee(withProfile: false)->create();
     Sanctum::actingAs(tripsManagerFor($own));
 
     $this->getJson('/api/branch-manager/available-users')
@@ -160,7 +160,7 @@ test('a branch manager cannot assign an existing account as branch manager or as
     $own = tripsSourceBranch();
     $managerJob = Job::query()->firstOrCreate(['name' => 'مدير فرع']);
     $job = Job::query()->firstOrCreate(['name' => 'موظف استقبال']);
-    $existing = User::factory()->employee()->create();
+    $existing = User::factory()->employee(withProfile: false)->create();
     $customer = User::factory()->create(['role' => 'customer']);
     Sanctum::actingAs(tripsManagerFor($own));
 
