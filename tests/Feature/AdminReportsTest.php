@@ -74,9 +74,11 @@ test('the dashboard reports exact totals, role and status breakdowns, and revenu
     CarbonImmutable::setTestNow('2026-12-15 12:00:00');
 
     User::factory()->create();
-    User::factory()->employee()->create();
-    User::factory()->courier()->create();
-    User::factory()->driver()->create();
+    // Role-count fixtures only; profiles would add a default branch
+    // and break the exact branch totals below.
+    User::factory()->employee(withProfile: false)->create();
+    User::factory()->courier(withProfile: false)->create();
+    User::factory()->driver(withProfile: false)->create();
     User::factory()->count(2)->create(['status' => UserStatus::Suspended]);
 
     $branchA = reportsBranch('Branch A');
@@ -137,14 +139,14 @@ test('the branch performance report attributes activity and revenue per branch',
     $branchC = reportsBranch('Branch C', 'inactive');
 
     foreach (range(1, 2) as $ignored) {
-        $employeeUser = User::factory()->employee()->create();
+        $employeeUser = User::factory()->employee(withProfile: false)->create();
         Employee::factory()->create(['user_id' => $employeeUser->id, 'branch_id' => $branchA->id]);
     }
 
-    $suspendedEmployeeUser = User::factory()->employee()->create(['status' => UserStatus::Suspended]);
+    $suspendedEmployeeUser = User::factory()->employee(withProfile: false)->create(['status' => UserStatus::Suspended]);
     Employee::factory()->create(['user_id' => $suspendedEmployeeUser->id, 'branch_id' => $branchA->id]);
 
-    $branchBEmployee = User::factory()->employee()->create();
+    $branchBEmployee = User::factory()->employee(withProfile: false)->create();
     Employee::factory()->create(['user_id' => $branchBEmployee->id, 'branch_id' => $branchB->id]);
 
     reportsShipment(['status' => 'delivered', 'total_price' => 1000, 'sender_branch_id' => $branchA->id, 'receiver_branch_id' => $branchB->id]);

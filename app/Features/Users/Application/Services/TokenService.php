@@ -2,9 +2,11 @@
 
 namespace App\Features\Users\Application\Services;
 
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\RefreshTokenRepositoryInterface;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -64,6 +66,15 @@ class TokenService
             $user = $this->users->findById($stored->userId);
 
             if ($user === null || ! $user->canAuthenticate()) {
+                return null;
+            }
+
+            // A staff account (everyone except admin/customers) with
+            // no branch assigned cannot renew its session either —
+            // same rule as login; the next login explains why.
+            $userModel = User::query()->find($user->id);
+
+            if ($userModel !== null && JobRoleResolver::staffWithoutBranch($userModel)) {
                 return null;
             }
 

@@ -61,4 +61,7 @@ return [
     'refresh_token_invalid' => 'The provided refresh token is invalid.',
     'phone_not_verified' => 'The phone number has not been verified.',
     'shipment_not_awaiting_courier' => 'This shipment is not awaiting a :kind courier assignment.',
+    'permissions_manage_admin_only' => 'Only the system admin can grant or revoke the “Manage permissions” permission.',
+    'permissions_self_edit_forbidden' => 'You cannot edit your own permissions. Ask the system admin.',
+    'permissions_admin_target' => 'The system admin’s permissions cannot be edited.',
 ];

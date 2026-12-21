@@ -143,7 +143,7 @@ test('the employee search filters by status', function () {
 });
 
 test('employee shipment endpoints require an employee profile', function () {
-    $profileLess = User::factory()->employee()->create();
+    $profileLess = User::factory()->employee(withProfile: false)->create();
 
     Sanctum::actingAs($profileLess);
 
@@ -367,7 +367,7 @@ test('employee creation validates the customer and requires a profile', function
 
     $customer = Customer::factory()->create();
 
-    Sanctum::actingAs(User::factory()->employee()->create());
+    Sanctum::actingAs(User::factory()->employee(withProfile: false)->create());
 
     $this->postJson('/api/employee/shipments', [
         'customer_id' => $customer->id,

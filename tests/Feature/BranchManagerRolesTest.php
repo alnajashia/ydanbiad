@@ -61,7 +61,7 @@ test('a branch manager creates employees at their own branch only', function () 
     $own = tripsSourceBranch();
     $other = tripsDestinationBranch();
     $job = Job::factory()->create();
-    $employeeUser = User::factory()->employee()->create();
+    $employeeUser = User::factory()->employee(withProfile: false)->create();
 
     Sanctum::actingAs(tripsManagerFor($own));
 

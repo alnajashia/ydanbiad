@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Features\Customers\Application\Services\ReferenceDataVersion;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
 use Illuminate\Database\Seeder;
 
@@ -54,5 +55,8 @@ class YemenGovernoratesSeeder extends Seeder
         ], self::GOVERNORATES);
 
         City::query()->upsert($rows, ['name_ar'], ['name_en', 'code', 'updated_at']);
+
+        // upsert fires no model events — bump the reference version.
+        ReferenceDataVersion::bump();
     }
 }

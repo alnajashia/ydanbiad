@@ -43,15 +43,15 @@ use App\Features\Locations\Presentation\Http\Controllers\WorkingDayController;
 use App\Features\Permissions\Presentation\Http\Controllers\PermissionController;
 use App\Features\Reports\Presentation\Http\Controllers\AdminDashboardController;
 use App\Features\Reports\Presentation\Http\Controllers\AdminReportController;
+use App\Features\SmsGateway\Presentation\Http\Controllers\AdminSmsGatewayController;
+use App\Features\SmsGateway\Presentation\Http\Controllers\SmsGatewayController;
+use App\Features\SmsGateway\Presentation\Http\Middleware\VerifySmsGatewayKey;
 use App\Features\Trips\Presentation\Http\Controllers\DriverTripController;
 use App\Features\Trips\Presentation\Http\Controllers\KeeperTripController;
 use App\Features\Trips\Presentation\Http\Controllers\TripController;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
 use App\Features\Users\Presentation\Http\Controllers\AuthController;
 use App\Features\Users\Presentation\Http\Controllers\DirectUploadController;
-use App\Features\SmsGateway\Presentation\Http\Middleware\VerifySmsGatewayKey;
-use App\Features\SmsGateway\Presentation\Http\Controllers\SmsGatewayController;
-use App\Features\SmsGateway\Presentation\Http\Controllers\AdminSmsGatewayController;
 use App\Features\Users\Presentation\Http\Controllers\PasswordController;
 use App\Features\Users\Presentation\Http\Controllers\PhoneVerificationController;
 use App\Features\Users\Presentation\Http\Controllers\UserController;
@@ -107,6 +107,10 @@ Route::post('/uploads/presign-registration', [DirectUploadController::class, 'pr
 
 // Public reference data for registration & guest browsing (cities, branches, prices, parcel types)
 Route::prefix('customer/reference')->group(function () {
+    // Cheap freshness probe + ETag/X-Reference-Version on every list:
+    // a mutation bumps the version, so approved types/branches/prices
+    // appear on the next read without heavy polling.
+    Route::get('/version', [CustomerReferenceController::class, 'version']);
     Route::get('/cities', [CustomerReferenceController::class, 'cities']);
     Route::get('/branches', [CustomerReferenceController::class, 'branches']);
     Route::get('/prices', [CustomerReferenceController::class, 'prices']);
@@ -194,14 +198,16 @@ Route::middleware('auth:sanctum')->group(function () {
             // Admin activity log: every operation in the system
             Route::get('/admin/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:activity_logs.view');
 
-            // Granular permissions: catalog + per-employee and per-job overrides
-            Route::get('/admin/permissions', [PermissionController::class, 'index'])->middleware('permission:settings.manage');
-            Route::get('/admin/users/{user}/permissions', [PermissionController::class, 'showForUser'])->middleware('permission:settings.manage');
-            Route::put('/admin/users/{user}/permissions', [PermissionController::class, 'updateForUser'])->middleware('permission:settings.manage');
-            Route::get('/admin/jobs/{job}/permissions', [PermissionController::class, 'showForJob'])->middleware('permission:settings.manage');
-            Route::put('/admin/jobs/{job}/permissions', [PermissionController::class, 'updateForJob'])->middleware('permission:settings.manage');
-            Route::get('/admin/roles/{role}/permissions', [PermissionController::class, 'showForRole'])->middleware('permission:settings.manage');
-            Route::put('/admin/roles/{role}/permissions', [PermissionController::class, 'updateForRole'])->middleware('permission:settings.manage');
+            // Granular permissions: catalog + role defaults + per-employee
+            // and per-job overrides. إدارة الصلاحيات (permissions.manage):
+            // admin, or an employee the admin granted it to — nobody else.
+            Route::get('/admin/permissions', [PermissionController::class, 'index'])->middleware('permission:permissions.manage');
+            Route::get('/admin/users/{user}/permissions', [PermissionController::class, 'showForUser'])->middleware('permission:permissions.manage');
+            Route::put('/admin/users/{user}/permissions', [PermissionController::class, 'updateForUser'])->middleware('permission:permissions.manage');
+            Route::get('/admin/jobs/{job}/permissions', [PermissionController::class, 'showForJob'])->middleware('permission:permissions.manage');
+            Route::put('/admin/jobs/{job}/permissions', [PermissionController::class, 'updateForJob'])->middleware('permission:permissions.manage');
+            Route::get('/admin/roles/{role}/permissions', [PermissionController::class, 'showForRole'])->middleware('permission:permissions.manage');
+            Route::put('/admin/roles/{role}/permissions', [PermissionController::class, 'updateForRole'])->middleware('permission:permissions.manage');
 
             // Admin shipment status actions (cancel / hold / resume)
             Route::post('/admin/shipments/{shipment}/cancel', [AdminShipmentController::class, 'cancel'])->middleware('permission:shipments.cancel');

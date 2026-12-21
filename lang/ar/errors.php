@@ -61,4 +61,7 @@ return [
     'refresh_token_invalid' => 'انتهت صلاحية الجلسة، سجّل الدخول مجدداً.',
     'phone_not_verified' => 'لم يتم التحقق من رقم الهاتف بعد، أكّد الرقم ثم حاول مجدداً.',
     'shipment_not_awaiting_courier' => 'هذه الشحنة ليست بانتظار تعيين مندوب حالياً.',
+    'permissions_manage_admin_only' => 'منح صلاحية «إدارة الصلاحيات» أو سحبها بيد مدير النظام فقط.',
+    'permissions_self_edit_forbidden' => 'لا يمكنك تعديل صلاحياتك بنفسك. اطلب ذلك من مدير النظام.',
+    'permissions_admin_target' => 'لا يمكن تعديل صلاحيات مدير النظام.',
 ];

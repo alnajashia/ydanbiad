@@ -88,7 +88,7 @@ test('a legacy courier-job employee with a stale employee role appears in his br
 test('assigning an existing account the driver job makes it a driver account', function () {
     $own = tripsSourceBranch();
     $job = Job::query()->firstOrCreate(['name' => 'سائق']);
-    $account = User::factory()->employee()->create();
+    $account = User::factory()->employee(withProfile: false)->create();
     Sanctum::actingAs(tripsManagerFor($own));
 
     $this->postJson('/api/branch-manager/employees/existing', [

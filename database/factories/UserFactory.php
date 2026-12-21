@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
 use App\Features\Users\Domain\Enums\UserRole;
@@ -65,51 +66,63 @@ class UserFactory extends Factory
     /**
      * Indicate that the user is a branch employee.
      */
-    public function employee(): static
+    public function employee(bool $withProfile = true): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Employee,
-        ]);
+        return $this->staffState(UserRole::Employee, $withProfile);
     }
 
     /**
      * Indicate that the user is a branch manager.
      */
-    public function branchManager(): static
+    public function branchManager(bool $withProfile = true): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => UserRole::BranchManager,
-        ]);
+        return $this->staffState(UserRole::BranchManager, $withProfile);
     }
 
     /**
      * Indicate that the user is a warehouse keeper.
      */
-    public function warehouseKeeper(): static
+    public function warehouseKeeper(bool $withProfile = true): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => UserRole::WarehouseKeeper,
-        ]);
+        return $this->staffState(UserRole::WarehouseKeeper, $withProfile);
     }
 
     /**
      * Indicate that the user is a courier.
      */
-    public function courier(): static
+    public function courier(bool $withProfile = true): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Courier,
-        ]);
+        return $this->staffState(UserRole::Courier, $withProfile);
     }
 
     /**
      * Indicate that the user is a driver.
      */
-    public function driver(): static
+    public function driver(bool $withProfile = true): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Driver,
+        return $this->staffState(UserRole::Driver, $withProfile);
+    }
+
+    /**
+     * A staff account is an employee assigned to a branch — without
+     * one he cannot even log in (everyone except the admin). The
+     * factory therefore creates the employee profile (with branch)
+     * alongside the account, like the real creation paths do. Pass
+     * withProfile: false only to test the branchless refusal itself.
+     */
+    private function staffState(UserRole $role, bool $withProfile): static
+    {
+        $factory = $this->state(fn (array $attributes) => [
+            'role' => $role,
         ]);
+
+        if ($withProfile) {
+            $factory = $factory->afterCreating(
+                fn (User $user) => Employee::factory()->create(['user_id' => $user->id]),
+            );
+        }
+
+        return $factory;
     }
 
     /**

@@ -29,7 +29,7 @@ test('employee-first assignment: manager job + branch shows in branch list', fun
     expect($branch['manager_employee_id'])->toBeNull();
 
     $employee = $this->postJson('/api/employees', [
-        'user_id' => User::factory()->employee()->create()->id,
+        'user_id' => User::factory()->employee(withProfile: false)->create()->id,
         'branch_id' => $branch['id'],
         'job_id' => $this->managerJob->id,
     ])->assertCreated()->json('employee');
@@ -68,7 +68,7 @@ test('changing the manager from the employee screen replaces the branch manager'
     $branch->update(['manager_employee_id' => $first->id]);
 
     $second = $this->postJson('/api/employees', [
-        'user_id' => User::factory()->employee()->create()->id,
+        'user_id' => User::factory()->employee(withProfile: false)->create()->id,
         'branch_id' => $branch->id,
         'job_id' => $this->managerJob->id,
     ])->assertCreated()->json('employee');

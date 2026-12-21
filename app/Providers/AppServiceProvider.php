@@ -3,8 +3,12 @@
 namespace App\Providers;
 
 use App\Features\Audit\Infrastructure\Observers\AuditedModelObserver;
+use App\Features\Customers\Infrastructure\Observers\ReferenceDataObserver;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
+use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\Holiday;
+use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeRequest;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShippingPrice;
@@ -47,5 +51,14 @@ class AppServiceProvider extends ServiceProvider
         Job::observe(AuditedModelObserver::class);
         User::observe(AuditedModelObserver::class);
         Vehicle::observe(AuditedModelObserver::class);
+
+        // Reference-data freshness: any parcel type / branch / price /
+        // city / district change bumps the reference version so the
+        // customer app sees it on the next read, not after a cache TTL.
+        ParcelTypeModel::observe(ReferenceDataObserver::class);
+        Branch::observe(ReferenceDataObserver::class);
+        ShippingPrice::observe(ReferenceDataObserver::class);
+        City::observe(ReferenceDataObserver::class);
+        District::observe(ReferenceDataObserver::class);
     }
 }

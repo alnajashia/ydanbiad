@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Features\Customers\Application\Services\ReferenceDataVersion;
 use App\Features\Customers\Infrastructure\Persistence\Models\ParcelTypeModel;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -36,5 +37,9 @@ class ParcelTypesSeeder extends Seeder
         foreach ($parcelTypes as $type) {
             ParcelTypeModel::query()->updateOrCreate(['code' => $type['code']], $type);
         }
+
+        // WithoutModelEvents above skips the observer — bump manually
+        // so seeded types appear in the app immediately.
+        ReferenceDataVersion::bump();
     }
 }

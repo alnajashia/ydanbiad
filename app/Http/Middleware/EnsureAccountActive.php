@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Users\Domain\Enums\UserStatus;
 use Closure;
 use Illuminate\Http\Request;
@@ -30,6 +31,19 @@ class EnsureAccountActive
             return response()->json([
                 'message' => __($suspended ? 'auth.account_suspended' : 'auth.account_not_active'),
                 'code' => $suspended ? 'account_suspended' : 'account_not_active',
+            ], 403);
+        }
+
+        // Every system employee except the admin must belong to a
+        // branch. Enforced per request too, so a token issued before
+        // the branch was cleared (or before this rule) stops working
+        // on the very next call, with the same plain reason login
+        // gives. Customers and the admin are unaffected. Logout
+        // routes sit outside this middleware, so he can still sign out.
+        if (JobRoleResolver::staffWithoutBranch($user)) {
+            return response()->json([
+                'message' => __('auth.staff_without_branch'),
+                'code' => 'staff_without_branch',
             ], 403);
         }
 

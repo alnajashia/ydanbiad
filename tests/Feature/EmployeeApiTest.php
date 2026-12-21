@@ -19,7 +19,7 @@ beforeEach(function () {
 
 test('an admin can create an employee profile linked to an employee user', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
-    $employeeUser = User::factory()->employee()->create();
+    $employeeUser = User::factory()->employee(withProfile: false)->create();
 
     $this->postJson('/api/employees', [
         'user_id' => $employeeUser->id,
@@ -131,10 +131,15 @@ test('an employee can read their own profile', function () {
         ->assertJsonPath('employee.job.name', $employee->job->name);
 });
 
-test('an employee without a profile gets a 404 on self read', function () {
-    Sanctum::actingAs(User::factory()->employee()->create());
+test('an employee without a profile/branch is refused before self read', function () {
+    // No branch assigned: staff cannot log in or use the API at all
+    // (admin exempt), so the branch refusal fires before the profile
+    // endpoint's own 404.
+    Sanctum::actingAs(User::factory()->employee(withProfile: false)->create());
 
-    $this->getJson('/api/employee/profile')->assertNotFound();
+    $this->getJson('/api/employee/profile')
+        ->assertForbidden()
+        ->assertJsonPath('code', 'staff_without_branch');
 });
 
 test('a customer cannot read an employee profile', function () {
@@ -145,7 +150,7 @@ test('a customer cannot read an employee profile', function () {
 
 test('every employee profile requires a branch, branch managers included', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
-    $managerUser = User::factory()->branchManager()->create();
+    $managerUser = User::factory()->branchManager(withProfile: false)->create();
 
     $this->postJson('/api/employees', [
         'user_id' => $managerUser->id,
