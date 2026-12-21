@@ -64,4 +64,8 @@ return [
     'permissions_manage_admin_only' => 'Only the system admin can grant or revoke the “Manage permissions” permission.',
     'permissions_self_edit_forbidden' => 'You cannot edit your own permissions. Ask the system admin.',
     'permissions_admin_target' => 'The system admin’s permissions cannot be edited.',
+    'user_protected' => 'This account is protected, so nobody else can edit, activate, suspend, delete it, or change its permissions or password. Only the account owner can modify it.',
+    'user_protect_admin_only' => 'Only the system admin can protect an account; no other user can protect his own or anyone else’s account.',
+    'user_unprotect_self_only' => 'Only the account owner himself can remove the protection from this account.',
+    'users_activate_permission_required' => 'You do not have permission to activate or suspend users. Ask the system admin for it.',
 ];

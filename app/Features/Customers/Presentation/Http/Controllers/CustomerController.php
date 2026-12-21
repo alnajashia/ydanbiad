@@ -5,11 +5,12 @@ namespace App\Features\Customers\Presentation\Http\Controllers;
 use App\Features\Customers\Application\DTOs\CreateCustomerDTO;
 use App\Features\Customers\Application\DTOs\UpdateCustomerDTO;
 use App\Features\Customers\Application\Services\CustomerService;
+use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Presentation\Http\Requests\StoreCustomerRequest;
 use App\Features\Customers\Presentation\Http\Requests\UpdateCustomerRequest;
-use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
 use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Support\PaginatorAdapter;
@@ -63,6 +64,8 @@ class CustomerController extends Controller
             abort(403, __('errors.unauthorized'));
         }
 
+        UserProtectionGuard::assertActorCanMutateUserId($user, (int) $validated['user_id']);
+
         $customer = $this->customerService->create(CreateCustomerDTO::toDto($validated));
 
         return response()->json(['customer' => new CustomerResource($customer)], 201);
@@ -110,6 +113,8 @@ class CustomerController extends Controller
             abort(403, __('errors.unauthorized'));
         }
 
+        UserProtectionGuard::assertActorCanMutateUserId($user, $entity->userId);
+
         $updated = $this->customerService->update($customer, UpdateCustomerDTO::toDto($request->validated()));
 
         return response()->json(['customer' => new CustomerResource($updated)]);
@@ -126,6 +131,8 @@ class CustomerController extends Controller
         if ($request->user()->role !== UserRole::Admin) {
             abort(403, __('errors.unauthorized'));
         }
+
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), $entity->userId);
 
         $this->customerService->delete($customer);
 

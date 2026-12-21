@@ -15,7 +15,7 @@ final readonly class EmployeeEntity
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
         public ?JobEntity $job = null,
-        /** @var array{id: int, full_name: string, phone: string, gender: ?string, status: ?string, role: ?string, identity_type: ?string, identity_number: ?string, identity_expiry_date: ?string}|null */
+        /** @var array{id: int, full_name: string, phone: string, gender: ?string, status: ?string, role: ?string, is_protected: bool, identity_type: ?string, identity_number: ?string, identity_expiry_date: ?string}|null */
         public ?array $user = null,
         /** @var array{id: int, name: string}|null */
         public ?array $branch = null,

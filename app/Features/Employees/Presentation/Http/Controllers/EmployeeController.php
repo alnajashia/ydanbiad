@@ -10,6 +10,7 @@ use App\Features\Employees\Presentation\Http\Requests\StoreAdminEmployeeWithAcco
 use App\Features\Employees\Presentation\Http\Requests\StoreEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Requests\UpdateEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Resources\EmployeeResource;
+use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
@@ -38,6 +39,11 @@ class EmployeeController extends Controller
 
     public function store(StoreEmployeeRequest $request): JsonResponse
     {
+        // Attaching an employee profile to an existing account
+        // changes that account's role — never on a protected account
+        // by someone other than its owner.
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), (int) $request->validated()['user_id']);
+
         $employee = $this->employeeService->create($request->user(), CreateEmployeeDTO::toDto($request->validated()));
 
         return response()->json(['employee' => new EmployeeResource($employee)], 201);
@@ -81,6 +87,7 @@ class EmployeeController extends Controller
         }
 
         $this->guardStaffPersonalEdit($request, $entity->userId);
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), $entity->userId);
 
         $updated = $this->employeeService->update($request->user(), $employee, UpdateEmployeeDTO::toDto($request->validated()));
 
@@ -94,6 +101,8 @@ class EmployeeController extends Controller
         if ($entity === null) {
             abort(404);
         }
+
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), $entity->userId);
 
         $this->employeeService->delete($employee);
 

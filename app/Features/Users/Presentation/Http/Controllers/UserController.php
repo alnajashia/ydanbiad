@@ -3,8 +3,10 @@
 namespace App\Features\Users\Presentation\Http\Controllers;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
+use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Application\Services\UserService;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
@@ -24,6 +26,7 @@ class UserController extends Controller
     public function __construct(
         private readonly UserService $userService,
         private readonly ActivityLogger $activity,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -36,6 +39,14 @@ class UserController extends Controller
     public function store(StoreUserRequest $request): JsonResponse
     {
         $validated = $request->validated();
+
+        // A new account may only be born protected when the admin
+        // himself creates it that way.
+        if (! empty($validated['is_protected'])) {
+            $newUser = new User;
+            UserProtectionGuard::assertActorCanSetProtection($request->user(), $newUser, true);
+        }
+
         $user = $this->userService->create(CreateUserDTO::toDto($validated));
 
         return response()->json(['user' => new UserResource($user)], 201);
@@ -57,13 +68,44 @@ class UserController extends Controller
         $this->guardStaffPersonalEdit($request, $userId);
         $validated = $request->validated();
 
+        $target = User::query()->find($userId);
+
+        if ($target !== null) {
+            // Flipping the protection flag inside the edit form obeys
+            // the same rules as the dedicated endpoint: on = admin
+            // role only, off = the owner himself only.
+            if (array_key_exists('is_protected', $validated) && $validated['is_protected'] !== null) {
+                UserProtectionGuard::assertActorCanSetProtection(
+                    $request->user(),
+                    $target,
+                    filter_var($validated['is_protected'], FILTER_VALIDATE_BOOLEAN),
+                );
+            }
+
+            // A protected account can only be modified by its owner.
+            UserProtectionGuard::assertActorCanMutate($request->user(), $target);
+
+            // Activation is its own permission now: changing the
+            // status through the edit form needs users.activate on
+            // top of users.edit. Sending the status unchanged (as
+            // edit forms do) stays an ordinary edit.
+            if (array_key_exists('status', $validated)
+                && $validated['status'] !== null
+                && $validated['status'] !== $target->status?->value
+                && ! $this->permissions->has($request->user(), 'users.activate')) {
+                abort(403, __('errors.users_activate_permission_required'));
+            }
+        }
+
         $updated = $this->userService->update($userId, UpdateUserDTO::toDto($validated));
 
         return response()->json(['user' => new UserResource($updated)]);
     }
 
-    public function destroy(int $userId): JsonResponse
+    public function destroy(Request $request, int $userId): JsonResponse
     {
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
+
         $this->userService->delete($userId);
 
         return response()->json(['message' => 'User deleted.']);
@@ -71,6 +113,8 @@ class UserController extends Controller
 
     public function activate(Request $request, int $userId): JsonResponse
     {
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
+
         $before = User::query()->find($userId);
 
         $activated = $this->userService->activate($userId);
@@ -86,6 +130,8 @@ class UserController extends Controller
 
     public function suspend(Request $request, int $userId): JsonResponse
     {
+        UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
+
         $before = User::query()->find($userId);
 
         $suspended = $this->userService->suspend($userId);
@@ -97,5 +143,38 @@ class UserController extends Controller
         ]);
 
         return response()->json(['user' => new UserResource($suspended)]);
+    }
+
+    /**
+     * Turn account protection on or off: PATCH {is_protected: bool}.
+     *
+     * No permission middleware on purpose — the guard decides:
+     * turning it on is admin-role only, turning it off is the owner
+     * himself only (so a protected staff member can always release
+     * his own account even without users.edit).
+     */
+    public function protection(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'is_protected' => ['required', 'boolean'],
+        ]);
+
+        $protected = filter_var($validated['is_protected'], FILTER_VALIDATE_BOOLEAN);
+
+        UserProtectionGuard::assertActorCanSetProtection($request->user(), $user, $protected);
+
+        // Changing someone else's account in any other way is blocked
+        // by the general guard; the flag flip itself was authorized
+        // above (admin turning it on, owner turning it off).
+        $before = (bool) $user->is_protected;
+        $user->forceFill(['is_protected' => $protected])->save();
+
+        $this->activity->log($request->user(), 'admin.user_protection_changed', $user, [
+            'is_protected' => $before,
+        ], [
+            'is_protected' => $protected,
+        ]);
+
+        return response()->json(['user' => new UserResource($this->userService->find($user->id))]);
     }
 }

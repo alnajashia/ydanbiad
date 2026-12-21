@@ -35,7 +35,7 @@ class UpdateUserRequest extends FormRequest
         $userId = $this->route('user');
 
         return [
-            'full_name' => ['sometimes', 'string', 'max:255'->ignore($userId)],
+            'full_name' => ['sometimes', 'string', 'max:255'],
             'phone' => ['sometimes', 'string', new PhoneNumberRule, Rule::unique('users', 'phone')->ignore($userId)->whereNull('deleted_at')],
             'password' => ['sometimes', 'string', 'min:8'],
             'gender' => ['nullable', new Enum(Gender::class)],
@@ -47,6 +47,7 @@ class UpdateUserRequest extends FormRequest
             'identity_expiry_date' => ['nullable', 'date'],
             'account_verified_at' => ['nullable', 'date'],
             'role' => ['nullable', new Enum(UserRole::class)],
+            'is_protected' => ['sometimes', 'boolean'],
         ];
     }
 
