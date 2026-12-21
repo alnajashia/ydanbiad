@@ -2,12 +2,15 @@
 
 namespace Database\Seeders;
 
+use App\Features\Permissions\Domain\PermissionCatalog;
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\Enums\UserStatus;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Idempotent reference-data seeding for production deploys (the entrypoint
@@ -29,7 +32,7 @@ class ProductionSeeder extends Seeder
         $password = env('ADMIN_PASSWORD');
 
         if ($phone && $password) {
-            User::firstOrCreate(
+            $admin = User::firstOrCreate(
                 ['phone' => $phone],
                 [
                     'full_name' => env('ADMIN_NAME', 'مدير النظام'),
@@ -45,6 +48,31 @@ class ProductionSeeder extends Seeder
                     'account_verified_at' => now(),
                 ],
             );
+
+            // Account protection requires an explicit
+            // permissions.manage grant, not just the admin role.
+            // A freshly seeded main admin receives it here; an
+            // existing admin is never re-granted by reseeding, so a
+            // deliberate revocation survives reboots.
+            if ($admin->wasRecentlyCreated
+                && Schema::hasTable('permissions')
+                && Schema::hasTable('user_permissions')) {
+                $meta = PermissionCatalog::all()['permissions.manage'];
+                DB::table('permissions')->insertOrIgnore([
+                    'code' => 'permissions.manage',
+                    'label_ar' => $meta['label'],
+                    'group_name' => $meta['group'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                DB::table('user_permissions')->insertOrIgnore([
+                    'user_id' => $admin->id,
+                    'permission_code' => 'permissions.manage',
+                    'granted' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
         }
     }
 }

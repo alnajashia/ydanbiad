@@ -262,6 +262,15 @@ test('saving the full catalog state like the web modal grants, denies and clears
     // (true/false/null). On PostgreSQL this returned 500 because the
     // composite-key tables have no id column for Eloquent to return.
     $admin = User::factory()->admin()->create();
+    // Granting permissions.manage itself (part of منح الكل) needs
+    // an explicit holder since 2026-12-22.
+    DB::table('user_permissions')->insert([
+        'user_id' => $admin->id,
+        'permission_code' => 'permissions.manage',
+        'granted' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
     $employee = User::factory()->employee()->create();
     $profile = Employee::factory()->create(['user_id' => $employee->id]);
     $codes = array_keys(PermissionCatalog::all());
@@ -303,7 +312,6 @@ test('permission override models do not expect an auto-incrementing id', functio
     expect((new UserPermission)->incrementing)->toBeFalse()
         ->and((new JobPermission)->incrementing)->toBeFalse();
 });
-
 
 test('admin edits role default permissions and they take effect', function () {
     Sanctum::actingAs(User::factory()->admin()->create());

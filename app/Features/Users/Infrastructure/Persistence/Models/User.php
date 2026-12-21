@@ -36,7 +36,7 @@ use Laravel\Sanctum\HasApiTokens;
     'created_by',
     'updated_by',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'is_protected'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */

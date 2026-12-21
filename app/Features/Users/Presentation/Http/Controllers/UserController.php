@@ -70,8 +70,9 @@ class UserController extends Controller
             __('errors.admin_account_manage_only'),
         );
 
-        // A new account may only be born protected when the admin
-        // himself creates it that way.
+        // A new account may only be born protected when a system
+        // admin with an explicit permissions.manage grant creates
+        // it that way; everyone else is blocked by the guard.
         if (! empty($validated['is_protected'])) {
             $newUser = new User;
             UserProtectionGuard::assertActorCanSetProtection($request->user(), $newUser, true);
@@ -136,8 +137,9 @@ class UserController extends Controller
             );
 
             // Flipping the protection flag inside the edit form obeys
-            // the same rules as the dedicated endpoint: on = admin
-            // role only, off = the owner himself only.
+            // the same rules as the dedicated endpoint: on = system
+            // admin with an explicit permissions.manage grant only,
+            // off = the owner himself, still holding that grant.
             if (array_key_exists('is_protected', $validated) && $validated['is_protected'] !== null) {
                 UserProtectionGuard::assertActorCanSetProtection(
                     $request->user(),
@@ -217,10 +219,13 @@ class UserController extends Controller
     /**
      * Turn account protection on or off: PATCH {is_protected: bool}.
      *
-     * No permission middleware on purpose — the guard decides:
-     * turning it on is admin-role only, turning it off is the owner
-     * himself only (so a protected staff member can always release
-     * his own account even without users.edit).
+     * No permission middleware on purpose — the guards decide, and
+     * they are strict here: every caller without an explicit
+     * permissions.manage grant as a system admin is rejected, even
+     * for a no-op toggle, so this endpoint cannot be used to probe
+     * who is protected. Turning it on is then that admin's call;
+     * turning it off additionally requires being the account owner
+     * himself.
      */
     public function protection(Request $request, User $user): JsonResponse
     {
@@ -230,11 +235,17 @@ class UserController extends Controller
 
         $protected = filter_var($validated['is_protected'], FILTER_VALIDATE_BOOLEAN);
 
+        abort_unless(
+            $this->permissions->canUseUserProtection($request->user()),
+            403,
+            __('errors.user_protect_admin_only'),
+        );
+
         UserProtectionGuard::assertActorCanSetProtection($request->user(), $user, $protected);
 
         // Changing someone else's account in any other way is blocked
         // by the general guard; the flag flip itself was authorized
-        // above (admin turning it on, owner turning it off).
+        // above (explicit admin turning it on, owner turning it off).
         $before = (bool) $user->is_protected;
         $user->forceFill(['is_protected' => $protected])->save();
 

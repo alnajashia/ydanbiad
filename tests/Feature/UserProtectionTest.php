@@ -29,7 +29,9 @@ test('users.edit alone can edit but cannot activate, suspend, or change status',
     $this->putJson("/api/users/{$target->id}", ['full_name' => 'اسم معدّل'])
         ->assertOk()
         ->assertJsonPath('user.full_name', 'اسم معدّل')
-        ->assertJsonPath('user.is_protected', false);
+        // Protection is hidden from everyone but a system admin
+        // with an explicit permissions.manage grant.
+        ->assertJsonMissingPath('user.is_protected');
 
     // Sending the unchanged status with the edit form stays an edit.
     $this->putJson("/api/users/{$target->id}", ['full_name' => 'اسم آخر', 'status' => 'suspended'])
@@ -124,6 +126,9 @@ test('another admin cannot edit, suspend, delete, re-permission, reset password,
         'is_protected' => true,
     ]);
     $otherAdmin = User::factory()->admin()->create();
+    // Even an explicit holder who can SEE the protection cannot
+    // touch the protected account or strip its protection.
+    grantUserPermission($otherAdmin, 'permissions.manage');
     $passwordHash = $mainAdmin->password;
     Sanctum::actingAs($otherAdmin);
 
@@ -156,6 +161,7 @@ test('another admin cannot edit, suspend, delete, re-permission, reset password,
 
 test('the protected owner can edit himself, change his password, and remove and restore his own protection', function () {
     $mainAdmin = User::factory()->admin()->create(['is_protected' => true]);
+    grantUserPermission($mainAdmin, 'permissions.manage');
     Sanctum::actingAs($mainAdmin);
 
     $this->getJson('/api/me')->assertOk()->assertJsonPath('user.is_protected', true);
@@ -180,8 +186,9 @@ test('the protected owner can edit himself, change his password, and remove and 
         ->assertJsonPath('user.is_protected', true);
 });
 
-test('only the admin role can turn protection on, and a non-admin cannot protect himself', function () {
+test('only an explicitly granted system admin can turn protection on, and a non-admin cannot protect himself or stop it', function () {
     $admin = User::factory()->admin()->create();
+    grantUserPermission($admin, 'permissions.manage');
     $employee = User::factory()->employee()->create();
     $other = User::factory()->create();
 
@@ -203,8 +210,9 @@ test('only the admin role can turn protection on, and a non-admin cannot protect
         ->assertOk()
         ->assertJsonPath('user.is_protected', true);
 
-    // Now even the admin cannot edit or unprotect that employee;
-    // only the employee himself can release his account.
+    // Now even the admin cannot edit or unprotect that employee,
+    // and the employee cannot release his own account either:
+    // stopping protection requires the explicit grant he lacks.
     $this->putJson("/api/users/{$employee->id}", ['full_name' => 'اسم آخر'])->assertForbidden();
     $this->patchJson("/api/users/{$employee->id}/protection", ['is_protected' => false])
         ->assertForbidden();
@@ -216,8 +224,9 @@ test('only the admin role can turn protection on, and a non-admin cannot protect
         'new_password_confirmation' => 'employee-new-pass-1',
     ])->assertOk();
     $this->patchJson("/api/users/{$employee->id}/protection", ['is_protected' => false])
-        ->assertOk()
-        ->assertJsonPath('user.is_protected', false);
+        ->assertForbidden();
+    $this->getJson('/api/me')->assertOk()->assertJsonMissingPath('user.is_protected');
+    expect($employee->fresh()->is_protected)->toBeTrue();
 });
 
 test('a protected employee profile and his job and role permissions cannot be changed by another admin', function () {
@@ -244,7 +253,9 @@ test('a protected employee profile and his job and role permissions cannot be ch
 
 test('is_protected is accepted as 1/0 in the PATCH user payload, as multipart forms send it', function () {
     $admin = User::factory()->admin()->create();
-    $target = User::factory()->create();
+    grantUserPermission($admin, 'permissions.manage');
+    $target = User::factory()->admin()->create();
+    grantUserPermission($target, 'permissions.manage');
     Sanctum::actingAs($admin);
 
     $this->patchJson("/api/users/{$target->id}", ['is_protected' => '1'])

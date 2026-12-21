@@ -9,6 +9,14 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
+function grantExplicitManageTo(User $user): void
+{
+    DB::table('user_permissions')->updateOrInsert(
+        ['user_id' => $user->id, 'permission_code' => 'permissions.manage'],
+        ['granted' => true, 'created_at' => now(), 'updated_at' => now()],
+    );
+}
+
 function staffWithBranch(string $state = 'employee'): User
 {
     $user = User::factory()->{$state}()->create();
@@ -67,6 +75,7 @@ test('settings.manage alone no longer opens permission management', function () 
 
 test('admin grants permissions.manage to an employee who can then manage others, and revoking closes it', function () {
     $admin = User::factory()->admin()->create();
+    grantExplicitManageTo($admin);
     $holder = staffWithBranch();
     $target = staffWithBranch();
 
@@ -106,6 +115,7 @@ test('admin grants permissions.manage to an employee who can then manage others,
 
 test('a non-admin holder cannot escalate: no granting permissions.manage, no self/job/own-role edits, no touching admin', function () {
     $admin = User::factory()->admin()->create();
+    grantExplicitManageTo($admin);
     $holder = staffWithBranch();
     $target = staffWithBranch();
 

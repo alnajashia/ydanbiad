@@ -3,7 +3,6 @@
 namespace App\Features\Users\Application\Services;
 
 use App\Features\Permissions\Application\Services\PermissionService;
-use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 
 /**
@@ -16,13 +15,19 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
  * account owner himself keeps full control of his own account,
  * including changing his own password and turning protection off.
  *
- * Turning protection ON is reserved to a full admin — admin role
- * with إدارة الصلاحيات effectively held, not explicitly denied.
- * Otherwise an admin whose permissions were withheld could protect
- * himself and lock the main admin out of ever editing him again,
- * and a non-admin could protect himself.
- * Turning it OFF is reserved to the account owner himself — another
- * admin cannot strip the main admin's protection.
+ * Using protection at all is reserved to a system admin who was
+ * EXPLICITLY granted إدارة الصلاحيات personally (منح صريح,
+ * Ahmed 2026-12-22) — the admin role's effective "everything"
+ * default is not enough. A newly created admin, an admin denied
+ * إدارة الصلاحيات, and a non-admin holder of it are all blocked
+ * from every protection path (toggle, create-born-protected, and
+ * the edit form) and do not even see the is_protected field.
+ * Otherwise any admin could protect himself and lock the main
+ * admin out of ever editing him again.
+ * Turning it OFF is reserved to the account owner himself AND
+ * still requires that explicit grant — another admin cannot strip
+ * the main admin's protection, and an owner who lost the explicit
+ * grant cannot stop his own protection either.
  *
  * Every endpoint that mutates a user (or his employee/customer
  * profile, or his permission overrides) calls this guard before
@@ -65,14 +70,20 @@ final class UserProtectionGuard
 
     /**
      * Who may flip the protection flag itself:
-     * - on:  a full admin only (admin role + permissions.manage not
-     *        denied; including on his own account); a non-admin or a
-     *        denied admin can never protect himself or anyone else.
-     * - off: the account owner himself only; nobody else — not even
-     *        another admin — can remove someone's protection.
+     * - on:  a system admin with an EXPLICIT permissions.manage
+     *        grant only (including on his own account); a plain
+     *        admin relying on the role default, a denied admin, and
+     *        a non-admin can never protect himself or anyone else.
+     * - off: the account owner himself only, and he must still hold
+     *        that explicit grant; nobody else — not even another
+     *        explicit admin — can remove someone's protection, and
+     *        an owner who lost the grant cannot stop it either.
      * Setting the flag to the value it already has is a no-op and is
-     * allowed here; the general mutation guard above still blocks
-     * other people from touching a protected account at all.
+     * allowed here (edit forms echo the field); the dedicated
+     * protection endpoint is stricter and rejects every caller
+     * without the explicit grant, so it cannot be used as an oracle
+     * for who is protected. The general mutation guard above still
+     * blocks other people from touching a protected account at all.
      */
     public static function assertActorCanSetProtection(?User $actor, User $target, bool $protected): void
     {
@@ -82,9 +93,7 @@ final class UserProtectionGuard
 
         if ($protected) {
             abort_unless(
-                $actor !== null
-                    && $actor->role === UserRole::Admin
-                    && app(PermissionService::class)->has($actor, 'permissions.manage'),
+                app(PermissionService::class)->canUseUserProtection($actor),
                 403,
                 __('errors.user_protect_admin_only'),
             );
@@ -96,6 +105,12 @@ final class UserProtectionGuard
             $actor !== null && (int) $actor->id === (int) $target->id,
             403,
             __('errors.user_unprotect_self_only'),
+        );
+
+        abort_unless(
+            app(PermissionService::class)->canUseUserProtection($actor),
+            403,
+            __('errors.user_protect_admin_only'),
         );
     }
 }
