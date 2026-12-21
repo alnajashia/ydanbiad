@@ -10,6 +10,7 @@ use App\Features\Customers\Presentation\Http\Requests\StoreCustomerRequest;
 use App\Features\Customers\Presentation\Http\Requests\UpdateCustomerRequest;
 use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
@@ -22,7 +23,29 @@ class CustomerController extends Controller
 {
     public function __construct(
         private readonly CustomerService $customerService,
+        private readonly PermissionService $permissions,
     ) {}
+
+    /**
+     * These routes carry no permission middleware (owner/branch
+     * scoping lives here), so an admin acting on OTHER people's
+     * customer records must effectively hold the matching users.*
+     * permission — a denied admin cannot use /customers as an
+     * alternate door around users.view/edit/delete. Owners acting
+     * on themselves and branch-scoped employees are unchanged.
+     */
+    private function guardAdminOnOthers(Request $request, string $code, ?int $targetUserId = null): void
+    {
+        $user = $request->user();
+
+        abort_if(
+            $user->role === UserRole::Admin
+                && ($targetUserId === null || (int) $targetUserId !== (int) $user->id)
+                && ! $this->permissions->has($user, $code),
+            403,
+            __('errors.unauthorized'),
+        );
+    }
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -34,6 +57,8 @@ class CustomerController extends Controller
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
         if ($user->role === UserRole::Admin) {
+            $this->guardAdminOnOthers($request, 'users.view');
+
             return CustomerResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->customerService->paginate($perPage), $request));
         }
 
@@ -64,6 +89,7 @@ class CustomerController extends Controller
             abort(403, __('errors.unauthorized'));
         }
 
+        $this->guardAdminOnOthers($request, 'users.create', (int) $validated['user_id']);
         UserProtectionGuard::assertActorCanMutateUserId($user, (int) $validated['user_id']);
 
         $customer = $this->customerService->create(CreateCustomerDTO::toDto($validated));
@@ -97,6 +123,8 @@ class CustomerController extends Controller
             abort(403, __('errors.unauthorized'));
         }
 
+        $this->guardAdminOnOthers($request, 'users.view', $entity->userId);
+
         return response()->json(['customer' => new CustomerResource($entity)]);
     }
 
@@ -113,6 +141,7 @@ class CustomerController extends Controller
             abort(403, __('errors.unauthorized'));
         }
 
+        $this->guardAdminOnOthers($request, 'users.edit', $entity->userId);
         UserProtectionGuard::assertActorCanMutateUserId($user, $entity->userId);
 
         $updated = $this->customerService->update($customer, UpdateCustomerDTO::toDto($request->validated()));
@@ -132,6 +161,7 @@ class CustomerController extends Controller
             abort(403, __('errors.unauthorized'));
         }
 
+        $this->guardAdminOnOthers($request, 'users.delete', $entity->userId);
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $entity->userId);
 
         $this->customerService->delete($customer);

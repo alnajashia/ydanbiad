@@ -68,4 +68,6 @@ return [
     'user_protect_admin_only' => 'Only the system admin can protect an account; no other user can protect his own or anyone else’s account.',
     'user_unprotect_self_only' => 'Only the account owner himself can remove the protection from this account.',
     'users_activate_permission_required' => 'You do not have permission to activate or suspend users. Ask the system admin for it.',
+    'permissions_grant_beyond_own' => 'You cannot grant a permission you do not hold yourself. A permission withheld from you cannot be granted to anyone else.',
+    'admin_account_manage_only' => 'Creating a system admin account, or editing, deleting, suspending, or changing the password, phone, or role of another admin, is reserved to a system admin who holds “Manage permissions”.',
 ];

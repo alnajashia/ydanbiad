@@ -13,7 +13,9 @@ class EnsurePermission
 
     /**
      * Usage: ->middleware('permission:shipments.view').
-     * Effective grant = per-user override ?? role default; admin bypass.
+     * Effective grant = per-user override ?? job override ?? role
+     * default (admin default = everything). An explicit deny blocks
+     * everyone, admins included — no bypass.
      *
      * @param  Closure(Request): (Response)  $next
      */

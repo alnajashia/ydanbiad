@@ -8,6 +8,8 @@ use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
 use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Application\Services\UserService;
+use App\Features\Users\Domain\Enums\UserRole;
+use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
 use App\Features\Users\Presentation\Http\Requests\StoreUserRequest;
@@ -29,6 +31,26 @@ class UserController extends Controller
         private readonly PermissionService $permissions,
     ) {}
 
+    /**
+     * Creating/promoting an admin, or touching another admin's
+     * account at all, is reserved to a full admin (admin role +
+     * إدارة الصلاحيات not denied). Without this, an admin denied
+     * settings/permissions could create a fresh admin puppet, reset
+     * the main admin's password/phone, or delete/suspend him — and
+     * walk around every deny.
+     */
+    private function guardAdminAccount(Request $request, ?User $target): void
+    {
+        abort_if(
+            $target !== null
+                && $target->role === UserRole::Admin
+                && (int) $request->user()?->id !== (int) $target->id
+                && ! $this->permissions->isFullAdmin($request->user()),
+            403,
+            __('errors.admin_account_manage_only'),
+        );
+    }
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
@@ -39,6 +61,14 @@ class UserController extends Controller
     public function store(StoreUserRequest $request): JsonResponse
     {
         $validated = $request->validated();
+
+        // Only a full admin may create another system admin.
+        abort_if(
+            ($validated['role'] ?? null) === UserRole::Admin->value
+                && ! $this->permissions->isFullAdmin($request->user()),
+            403,
+            __('errors.admin_account_manage_only'),
+        );
 
         // A new account may only be born protected when the admin
         // himself creates it that way.
@@ -71,6 +101,40 @@ class UserController extends Controller
         $target = User::query()->find($userId);
 
         if ($target !== null) {
+            $this->guardAdminAccount($request, $target);
+
+            $isSelf = (int) $request->user()?->id === (int) $target->id;
+
+            // Role changes are permission changes: only a holder of
+            // إدارة الصلاحيات may change anyone's role, nobody may
+            // change his own, and promoting to admin needs a full
+            // admin. Sending the role unchanged stays an ordinary edit.
+            if (! empty($validated['role']) && $validated['role'] !== $target->role?->value) {
+                abort_if(
+                    $isSelf
+                        || ! $this->permissions->has($request->user(), 'permissions.manage')
+                        || ($validated['role'] === UserRole::Admin->value
+                            && ! $this->permissions->isFullAdmin($request->user())),
+                    403,
+                    __('errors.admin_account_manage_only'),
+                );
+            }
+
+            // Resetting another user's password, or moving his phone
+            // (then using forgot-password on it), is account takeover
+            // — reserved to إدارة الصلاحيات holders. Own password
+            // goes through POST /me/password.
+            $passwordReset = ! empty($validated['password']) && ! $isSelf;
+            $phoneMoved = ! empty($validated['phone'])
+                && PhoneNumber::normalize((string) $validated['phone']) !== PhoneNumber::normalize((string) $target->phone)
+                && ! $isSelf;
+            abort_if(
+                ($passwordReset || $phoneMoved)
+                    && ! $this->permissions->has($request->user(), 'permissions.manage'),
+                403,
+                __('errors.admin_account_manage_only'),
+            );
+
             // Flipping the protection flag inside the edit form obeys
             // the same rules as the dedicated endpoint: on = admin
             // role only, off = the owner himself only.
@@ -104,6 +168,8 @@ class UserController extends Controller
 
     public function destroy(Request $request, int $userId): JsonResponse
     {
+        $this->guardAdminAccount($request, User::query()->find($userId));
+        abort_if((int) $request->user()?->id === $userId, 403, __('errors.unauthorized'));
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
 
         $this->userService->delete($userId);
@@ -113,6 +179,7 @@ class UserController extends Controller
 
     public function activate(Request $request, int $userId): JsonResponse
     {
+        $this->guardAdminAccount($request, User::query()->find($userId));
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
 
         $before = User::query()->find($userId);
@@ -130,6 +197,8 @@ class UserController extends Controller
 
     public function suspend(Request $request, int $userId): JsonResponse
     {
+        abort_if((int) $request->user()?->id === $userId, 403, __('errors.unauthorized'));
+        $this->guardAdminAccount($request, User::query()->find($userId));
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
 
         $before = User::query()->find($userId);

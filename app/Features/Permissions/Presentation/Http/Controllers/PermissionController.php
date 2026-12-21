@@ -10,40 +10,85 @@ use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PermissionController extends Controller
 {
     /**
-     * إدارة الصلاحيات itself. Routes require this permission (admin
-     * bypasses); the guards below stop a non-admin holder from
-     * escalating: he cannot grant/revoke permissions.manage (that is
-     * the admin's call), cannot edit his own overrides, his own
-     * job's overrides, or his own role's defaults (each would let
-     * him grant himself everything), and cannot touch an admin.
+     * إدارة الصلاحيات itself. Routes require this permission
+     * effectively held — an admin explicitly denied it is blocked at
+     * the route like anyone else. The guards below stop every holder
+     * from escalating by any route:
+     * - only a full admin (admin role + permissions.manage not denied)
+     *   may grant/revoke permissions.manage or touch an admin target;
+     * - nobody may grant (or un-deny) a permission he does not
+     *   effectively hold himself, so a denied permission cannot be
+     *   handed to a puppet account either;
+     * - no edit — own overrides, own job, own role defaults, or any
+     *   other — may raise the actor's own effective permissions;
+     *   the write is rolled back if it would. Denying himself more
+     *   stays allowed.
      */
     private const MANAGE_CODE = 'permissions.manage';
 
     public function __construct(private PermissionService $permissions) {}
 
-    private function actorIsAdmin(Request $request): bool
+    private function actorIsFullAdmin(Request $request): bool
     {
-        return $request->user()?->role?->value === 'admin';
+        return $this->permissions->isFullAdmin($request->user());
     }
 
     /**
-     * @param  array<string, bool|null>  $overrides
+     * @param  array<string, bool|null>  $overrides  the requested changes
+     * @param  array<string, bool>  $current  the target's current overrides
      */
-    private function guardOverrides(Request $request, array $overrides): void
+    private function guardOverrides(Request $request, array $overrides, array $current): void
     {
-        if ($this->actorIsAdmin($request)) {
-            return;
-        }
-
         abort_if(
-            array_key_exists(self::MANAGE_CODE, $overrides),
+            array_key_exists(self::MANAGE_CODE, $overrides) && ! $this->actorIsFullAdmin($request),
             403,
             __('errors.permissions_manage_admin_only'),
         );
+
+        foreach ($overrides as $code => $granted) {
+            // Granting a code, or clearing an explicit deny on it,
+            // raises the target — only allowed for a code the actor
+            // effectively holds himself. Setting a deny, clearing a
+            // grant, and no-op repeats stay allowed.
+            $raisesTarget = ($granted === true && ($current[$code] ?? null) !== true)
+                || ($granted === null && ($current[$code] ?? null) === false);
+
+            abort_if(
+                $raisesTarget && ! $this->permissions->has($request->user(), $code),
+                403,
+                __('errors.permissions_grant_beyond_own'),
+            );
+        }
+    }
+
+    /**
+     * Apply a permission write, rolling it back if it would raise
+     * the actor's own effective permissions (self-grant through his
+     * own overrides, his job, or his role defaults).
+     */
+    private function applyWithoutRaisingActor(Request $request, callable $write): void
+    {
+        $actor = $request->user();
+        $before = $this->permissions->effectiveFor($actor);
+
+        DB::transaction(function () use ($write, $actor, $before) {
+            $write();
+
+            $after = $this->permissions->effectiveFor($actor->fresh() ?? $actor);
+
+            foreach ($after as $code => $granted) {
+                abort_if(
+                    $granted && ! ($before[$code] ?? false),
+                    403,
+                    __('errors.permissions_self_edit_forbidden'),
+                );
+            }
+        });
     }
 
     /**
@@ -113,14 +158,7 @@ class PermissionController extends Controller
             'overrides.*' => ['nullable', 'boolean'],
         ]);
 
-        $this->guardOverrides($request, $validated['overrides']);
-
-        abort_if(
-            ! $this->actorIsAdmin($request)
-                && $this->permissions->jobIdFor($request->user()) === $job->id,
-            403,
-            __('errors.permissions_self_edit_forbidden'),
-        );
+        $this->guardOverrides($request, $validated['overrides'], $this->permissions->overridesForJob($job));
 
         // Job overrides change the effective permissions of every
         // holder of the job — never over a protected account by
@@ -135,7 +173,10 @@ class PermissionController extends Controller
             __('errors.user_protected'),
         );
 
-        $this->permissions->setJobOverrides($job, $validated['overrides']);
+        $this->applyWithoutRaisingActor(
+            $request,
+            fn () => $this->permissions->setJobOverrides($job, $validated['overrides']),
+        );
 
         return $this->showForJob($job);
     }
@@ -151,26 +192,26 @@ class PermissionController extends Controller
             'overrides.*' => ['nullable', 'boolean'],
         ]);
 
-        $this->guardOverrides($request, $validated['overrides']);
+        $this->guardOverrides($request, $validated['overrides'], $this->permissions->overridesFor($user));
 
-        if (! $this->actorIsAdmin($request)) {
-            abort_if(
-                $user->role?->value === 'admin',
-                403,
-                __('errors.permissions_admin_target'),
-            );
-            abort_if(
-                $request->user()?->id === $user->id,
-                403,
-                __('errors.permissions_self_edit_forbidden'),
-            );
-        }
+        // Only a full admin may touch another admin's overrides —
+        // and his own are covered by the no-self-raise rule below.
+        abort_if(
+            $user->role?->value === 'admin'
+                && $request->user()?->id !== $user->id
+                && ! $this->actorIsFullAdmin($request),
+            403,
+            __('errors.permissions_admin_target'),
+        );
 
         // A protected account's permissions can only be changed by
         // its owner — not even by another admin.
         UserProtectionGuard::assertActorCanMutate($request->user(), $user);
 
-        $this->permissions->setOverrides($user, $validated['overrides']);
+        $this->applyWithoutRaisingActor(
+            $request,
+            fn () => $this->permissions->setOverrides($user, $validated['overrides']),
+        );
 
         return $this->showForUser($user);
     }
@@ -191,8 +232,9 @@ class PermissionController extends Controller
     /**
      * Body: {permissions: [code, ...]} — the role's complete new
      * default grant list; anything not listed becomes denied by
-     * default. Admin is rejected: admins bypass every check, so
-     * editable defaults for them would be a lie.
+     * default. Admin is rejected: the admin default is everything
+     * minus explicit per-user/per-job denies, so editable role
+     * defaults for admins would be a lie.
      */
     public function updateForRole(Request $request, string $role): JsonResponse
     {
@@ -203,26 +245,26 @@ class PermissionController extends Controller
             'permissions.*' => ['string'],
         ]);
 
-        if (! $this->actorIsAdmin($request)) {
-            abort_if(
-                $request->user()?->role?->value === $role,
-                403,
-                __('errors.permissions_self_edit_forbidden'),
-            );
+        $currentDefaults = $this->permissions->roleDefaults()[$role] ?? [];
 
-            // Adding or removing permissions.manage from a role's
-            // defaults is granting/revoking إدارة الصلاحيات — admin only.
-            $currentlyGranted = in_array(
-                self::MANAGE_CODE,
-                $this->permissions->roleDefaults()[$role] ?? [],
-                true,
-            );
-            $willBeGranted = in_array(self::MANAGE_CODE, $validated['permissions'], true);
+        // Adding or removing permissions.manage from a role's
+        // defaults is granting/revoking إدارة الصلاحيات — full
+        // admin only.
+        abort_if(
+            in_array(self::MANAGE_CODE, $currentDefaults, true)
+                !== in_array(self::MANAGE_CODE, $validated['permissions'], true)
+                && ! $this->actorIsFullAdmin($request),
+            403,
+            __('errors.permissions_manage_admin_only'),
+        );
 
+        // Nobody may add a default grant he does not hold himself.
+        foreach (array_diff($validated['permissions'], $currentDefaults) as $addedCode) {
             abort_if(
-                $currentlyGranted !== $willBeGranted,
+                is_string($addedCode) && PermissionCatalog::exists($addedCode)
+                    && ! $this->permissions->has($request->user(), $addedCode),
                 403,
-                __('errors.permissions_manage_admin_only'),
+                __('errors.permissions_grant_beyond_own'),
             );
         }
 
@@ -239,7 +281,10 @@ class PermissionController extends Controller
             __('errors.user_protected'),
         );
 
-        $this->permissions->setRoleDefaults($role, $validated['permissions']);
+        $this->applyWithoutRaisingActor(
+            $request,
+            fn () => $this->permissions->setRoleDefaults($role, $validated['permissions']),
+        );
 
         return $this->showForRole($role);
     }

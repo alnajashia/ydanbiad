@@ -131,8 +131,11 @@ Route::middleware('auth:sanctum')->group(function () {
         // Direct-to-Cloudflare-R2 presigned PUT upload for authenticated staff/users
         Route::post('/uploads/presign', [DirectUploadController::class, 'presignAuthenticated'])->middleware('throttle:20,1');
 
-        // Admin SMS Gateway controls (SIM 1/2 selection, lock override, logs, test SMS)
-        Route::prefix('admin/sms-gateway')->middleware('role:admin')->group(function () {
+        // Admin SMS Gateway controls (SIM 1/2 selection, lock override, logs, test SMS).
+        // إدارة الإعدادات (settings.manage) is required on top of the
+        // admin role: an admin explicitly denied settings.manage is
+        // blocked from every SMS endpoint, like any other user.
+        Route::prefix('admin/sms-gateway')->middleware(['role:admin', 'permission:settings.manage'])->group(function () {
             Route::get('/settings', [AdminSmsGatewayController::class, 'settings']);
             Route::get('/live', [AdminSmsGatewayController::class, 'live']);
             Route::patch('/settings', [AdminSmsGatewayController::class, 'updateSettings']);
