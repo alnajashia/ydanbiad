@@ -252,3 +252,88 @@ test('the correction migration nulls invented pre-receipt values and leaves rece
         ->and((float) $fresh->total_weight)->toBe(2.0)
         ->and((float) $fresh->total_price)->toBe(1000.0);
 });
+
+test('courier price preview prices the weighed shipment before the code, without persisting', function () {
+    // Route تعز → تعز المدينة (same city): no shipping_prices row
+    // exists for it, so the default 500/kg applies. The courier
+    // weighs 1.10kg and shows the sender the price BEFORE the
+    // pickup code — this must never read 0.
+    $world = preReceiptWorld();
+    $taizReceiver = Branch::create([
+        'name' => 'فرع تعز المدينة للتسليم', 'status' => 'active',
+        'city_id' => $world['taiz']->id, 'district_id' => $world['qahirah']->id,
+    ]);
+    Sanctum::actingAs(User::factory()->create());
+    $created = $this->postJson('/api/customer/shipments', preReceiptPayload($world, [
+        'receiver_branch_id' => $taizReceiver->id,
+    ]))->assertCreated()->json('shipment');
+
+    $courier = User::factory()->courier()->create();
+    Shipment::query()->whereKey($created['id'])->update(['pickup_courier_id' => $courier->id]);
+
+    // Another courier cannot preview a task that is not theirs.
+    Sanctum::actingAs(User::factory()->courier()->create());
+    $this->postJson("/api/courier/tasks/{$created['id']}/price-preview", [
+        'actual_weight' => 1.10,
+    ])->assertNotFound();
+
+    Sanctum::actingAs($courier);
+    // 500 (default, no row) × 1.10kg = 550 shipping + 400 district
+    // pickup fee = 950 total.
+    $this->postJson("/api/courier/tasks/{$created['id']}/price-preview", [
+        'actual_weight' => 1.10,
+    ])->assertOk()
+        ->assertJsonPath('price.price_per_kg', 500)
+        ->assertJsonPath('price.total_weight', 1.1)
+        ->assertJsonPath('price.shipping_charge', 550)
+        ->assertJsonPath('price.delivery_fee', 400)
+        ->assertJsonPath('price.total_price', 950);
+
+    // Preview persists nothing: still unweighed, unpriced, no
+    // sender branch, still awaiting pickup.
+    $shipment = Shipment::query()->findOrFail($created['id']);
+    expect($shipment->status->value)->toBe('awaiting_pickup')
+        ->and($shipment->sender_branch_id)->toBeNull()
+        ->and($shipment->total_weight)->toBeNull()
+        ->and($shipment->total_price)->toBeNull();
+
+    // Verify-pickup with the same weight stores exactly the
+    // previewed total.
+    $code = $shipment->verifications()->value('code');
+    $this->postJson("/api/courier/tasks/{$created['id']}/verify-pickup", [
+        'code' => $code,
+        'actual_weight' => 1.10,
+    ])->assertOk()
+        ->assertJsonPath('shipment.total_weight', 1.1)
+        ->assertJsonPath('shipment.total_price', 950);
+});
+
+test('a zero price_per_kg row falls back to the default rate instead of totalling 0', function () {
+    $world = preReceiptWorld();
+    ShippingPrice::create([
+        'source_city_id' => $world['taiz']->id,
+        'destination_city_id' => $world['taiz']->id,
+        'price_per_kg' => 0,
+    ]);
+    $taizReceiver = Branch::create([
+        'name' => 'فرع تعز المدينة للتسليم', 'status' => 'active',
+        'city_id' => $world['taiz']->id, 'district_id' => $world['qahirah']->id,
+    ]);
+    Sanctum::actingAs(User::factory()->create());
+    $created = $this->postJson('/api/customer/shipments', preReceiptPayload($world, [
+        'receiver_branch_id' => $taizReceiver->id,
+    ]))->assertCreated()->json('shipment');
+
+    $courier = User::factory()->courier()->create();
+    Shipment::query()->whereKey($created['id'])->update(['pickup_courier_id' => $courier->id]);
+
+    Sanctum::actingAs($courier);
+    // Weight 1kg: 500 × 1 + 400 pickup fee = 900, never 0.
+    $this->postJson("/api/courier/tasks/{$created['id']}/price-preview", [
+        'actual_weight' => 1,
+    ])->assertOk()
+        ->assertJsonPath('price.price_per_kg', 500)
+        ->assertJsonPath('price.shipping_charge', 500)
+        ->assertJsonPath('price.delivery_fee', 400)
+        ->assertJsonPath('price.total_price', 900);
+});

@@ -345,6 +345,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::group([], function () {
             Route::get('/courier/tasks', [CourierTaskController::class, 'index'])->middleware('permission:courier.self');
             Route::get('/courier/tasks/{shipment}', [CourierTaskController::class, 'show'])->middleware('permission:courier.self');
+            Route::post('/courier/tasks/{shipment}/price-preview', [CourierTaskController::class, 'pricePreview'])->middleware('permission:courier.self');
             Route::post('/courier/tasks/{shipment}/verify-pickup', [CourierTaskController::class, 'verifyPickup'])->middleware('permission:courier.self');
             Route::post('/courier/tasks/{shipment}/start-delivery', [CourierTaskController::class, 'startDelivery'])->middleware('permission:courier.self');
         });
