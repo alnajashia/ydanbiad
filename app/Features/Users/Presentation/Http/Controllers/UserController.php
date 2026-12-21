@@ -70,9 +70,12 @@ class UserController extends Controller
             __('errors.admin_account_manage_only'),
         );
 
-        // A new account may only be born protected when a system
-        // admin with an explicit permissions.manage grant creates
-        // it that way; everyone else is blocked by the guard.
+        // Born-protected creation always goes through the guard:
+        // an unqualified actor gets 403, and a qualified admin gets
+        // 422 because a brand-new account cannot yet hold the
+        // explicit permissions.manage grant protection requires —
+        // create it unprotected, grant إدارة الصلاحيات, then
+        // protect it.
         if (! empty($validated['is_protected'])) {
             $newUser = new User;
             UserProtectionGuard::assertActorCanSetProtection($request->user(), $newUser, true);
@@ -139,7 +142,9 @@ class UserController extends Controller
             // Flipping the protection flag inside the edit form obeys
             // the same rules as the dedicated endpoint: on = system
             // admin with an explicit permissions.manage grant only,
-            // off = the owner himself, still holding that grant.
+            // and the target must hold that grant explicitly too
+            // (422 otherwise); off = the owner himself, still
+            // holding that grant.
             if (array_key_exists('is_protected', $validated) && $validated['is_protected'] !== null) {
                 UserProtectionGuard::assertActorCanSetProtection(
                     $request->user(),
@@ -223,9 +228,10 @@ class UserController extends Controller
      * they are strict here: every caller without an explicit
      * permissions.manage grant as a system admin is rejected, even
      * for a no-op toggle, so this endpoint cannot be used to probe
-     * who is protected. Turning it on is then that admin's call;
-     * turning it off additionally requires being the account owner
-     * himself.
+     * who is protected. Turning it on additionally requires the
+     * target himself to hold إدارة الصلاحيات by explicit personal
+     * grant (422 otherwise); turning it off additionally requires
+     * being the account owner himself.
      */
     public function protection(Request $request, User $user): JsonResponse
     {

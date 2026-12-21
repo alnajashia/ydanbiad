@@ -205,6 +205,10 @@ test('only an explicitly granted system admin can turn protection on, and a non-
     $this->putJson("/api/users/{$other->id}", ['is_protected' => true])->assertForbidden();
     expect($other->fresh()->is_protected)->toBeFalse();
 
+    // The person being protected must hold إدارة الصلاحيات by
+    // explicit personal grant before protection can be enabled.
+    grantUserPermission($employee, 'permissions.manage');
+
     Sanctum::actingAs($admin);
     $this->patchJson("/api/users/{$employee->id}/protection", ['is_protected' => true])
         ->assertOk()
@@ -212,7 +216,8 @@ test('only an explicitly granted system admin can turn protection on, and a non-
 
     // Now even the admin cannot edit or unprotect that employee,
     // and the employee cannot release his own account either:
-    // stopping protection requires the explicit grant he lacks.
+    // stopping protection requires being a system admin with the
+    // explicit grant, and he is not an admin.
     $this->putJson("/api/users/{$employee->id}", ['full_name' => 'اسم آخر'])->assertForbidden();
     $this->patchJson("/api/users/{$employee->id}/protection", ['is_protected' => false])
         ->assertForbidden();

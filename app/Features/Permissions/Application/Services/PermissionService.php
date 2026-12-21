@@ -126,6 +126,28 @@ class PermissionService
     }
 
     /**
+     * Whether this account itself was EXPLICITLY granted
+     * إدارة الصلاحيات personally (منح صريح) and still effectively
+     * holds it — the precondition for an account to be protected at
+     * all (Ahmed, 2026-12-22). The admin role's "everything"
+     * default, a job grant, and a role grant are all NOT enough:
+     * only the per-user grant row counts, and an explicit deny
+     * (granted = false) refuses. An unsaved account (born-protected
+     * creation) can never hold the grant yet, so it always fails —
+     * create it unprotected, grant إدارة الصلاحيات, then protect.
+     * Unlike canUseUserProtection() this does not require the admin
+     * role: it answers "may this person be protected", not "may
+     * this person operate protection".
+     */
+    public function hasExplicitPermissionsManageGrant(?User $user): bool
+    {
+        return $user !== null
+            && $user->exists
+            && $this->hasExplicitGrant($user, 'permissions.manage')
+            && $this->has($user, 'permissions.manage');
+    }
+
+    /**
      * @return array<string, bool> every catalog code => effective grant
      */
     public function effectiveFor(User $user): array
