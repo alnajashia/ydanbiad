@@ -128,13 +128,25 @@ class CourierTaskController extends Controller
             (float) $validated['actual_weight'],
         )['breakdown'];
 
+        // Naming matches the stored shipment: total_price is the
+        // shipment price (weight charge + home-pickup fee).
+        // delivery_price is the separate recipient home-delivery
+        // fee, usually not requested yet at pickup; the grand
+        // total is shipment price + delivery price.
+        $deliveryPrice = $model->delivery_fee !== null
+            ? (float) $model->delivery_fee
+            : null;
+
         return response()->json([
             'price' => [
                 'price_per_kg' => $breakdown->pricePerKg,
                 'total_weight' => $breakdown->totalWeight,
-                'shipping_charge' => $breakdown->weightCharge,
-                'delivery_fee' => $breakdown->deliveryFee,
+                'weight_charge' => $breakdown->weightCharge,
+                'pickup_fee' => $breakdown->deliveryFee,
+                'shipment_price' => $breakdown->total,
+                'delivery_price' => $deliveryPrice,
                 'total_price' => $breakdown->total,
+                'grand_total' => $breakdown->total + ($deliveryPrice ?? 0.0),
             ],
         ]);
     }
