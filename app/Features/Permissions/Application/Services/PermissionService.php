@@ -35,6 +35,16 @@ class PermissionService
     /** @var array<int, array{version: int, effective: array<string, bool>}> */
     private array $requestEffectiveCache = [];
 
+    /**
+     * Explicit-grant answers, keyed "version:user:code" — static so
+     * serializing a page of users checks the caller once, not once
+     * per row. Permission writes bump the version, which orphans
+     * every memoized answer.
+     *
+     * @var array<string, bool>
+     */
+    private static array $explicitGrantMemo = [];
+
     public function has(?User $user, string $code): bool
     {
         if ($user === null) {
@@ -58,6 +68,60 @@ class PermissionService
     {
         return $user !== null
             && $user->role?->value === 'admin'
+            && $this->has($user, 'permissions.manage');
+    }
+
+    /**
+     * An EXPLICIT per-user grant row (منح صريح) for $code — not the
+     * admin default, not a job grant, not a role default. This is
+     * the difference between an admin who merely inherits everything
+     * from his role and an admin the main admin personally granted
+     * the permission to.
+     */
+    public function hasExplicitGrant(?User $user, string $code): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        $version = (int) Cache::get(self::VERSION_KEY, 1);
+        $memoKey = "{$version}:{$user->id}:{$code}";
+
+        if (! app()->environment('testing') && array_key_exists($memoKey, self::$explicitGrantMemo)) {
+            return self::$explicitGrantMemo[$memoKey];
+        }
+
+        $granted = DB::table('user_permissions')
+            ->where('user_id', $user->id)
+            ->where('permission_code', $code)
+            ->where('granted', true)
+            ->exists();
+
+        if (! app()->environment('testing')) {
+            self::$explicitGrantMemo[$memoKey] = $granted;
+        }
+
+        return $granted;
+    }
+
+    /**
+     * Who may use account protection at all (Ahmed, 2026-12-22):
+     * a system admin who was EXPLICITLY granted إدارة الصلاحيات
+     * (permissions.manage) personally. The admin role's effective
+     * "everything" default is NOT enough — a newly created admin
+     * cannot protect himself or anyone, cannot stop protection, and
+     * does not even see the is_protected field, until an explicit
+     * holder grants him permissions.manage by name. An explicit
+     * deny removes the grant row's effect entirely (deny wins): a
+     * denied admin has no explicit grant and is blocked like anyone
+     * else. A non-admin holder of permissions.manage is also not
+     * enough — protection belongs to system admins only.
+     */
+    public function canUseUserProtection(?User $user): bool
+    {
+        return $user !== null
+            && $user->role?->value === 'admin'
+            && $this->hasExplicitGrant($user, 'permissions.manage')
             && $this->has($user, 'permissions.manage');
     }
 
@@ -299,6 +363,7 @@ class PermissionService
     private function bumpCacheVersion(): void
     {
         $this->requestEffectiveCache = [];
+        self::$explicitGrantMemo = [];
         $current = (int) Cache::get(self::VERSION_KEY, 1);
         Cache::forever(self::VERSION_KEY, $current + 1);
     }

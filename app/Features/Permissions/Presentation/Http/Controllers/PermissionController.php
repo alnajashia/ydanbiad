@@ -20,7 +20,10 @@ class PermissionController extends Controller
      * the route like anyone else. The guards below stop every holder
      * from escalating by any route:
      * - only a full admin (admin role + permissions.manage not denied)
-     *   may grant/revoke permissions.manage or touch an admin target;
+     *   may grant/revoke permissions.manage or touch an admin target,
+     *   and changing a user's explicit permissions.manage row at all
+     *   requires an explicit holder (below), so a plain admin cannot
+     *   mint the explicit grant that unlocks account protection;
      * - nobody may grant (or un-deny) a permission he does not
      *   effectively hold himself, so a denied permission cannot be
      *   handed to a puppet account either;
@@ -41,14 +44,43 @@ class PermissionController extends Controller
     /**
      * @param  array<string, bool|null>  $overrides  the requested changes
      * @param  array<string, bool>  $current  the target's current overrides
+     * @param  User|null  $targetUser  set for per-user overrides, null for job overrides
      */
-    private function guardOverrides(Request $request, array $overrides, array $current): void
+    private function guardOverrides(Request $request, array $overrides, array $current, ?User $targetUser = null): void
     {
         abort_if(
             array_key_exists(self::MANAGE_CODE, $overrides) && ! $this->actorIsFullAdmin($request),
             403,
             __('errors.permissions_manage_admin_only'),
         );
+
+        // The explicit permissions.manage row is the key to account
+        // protection, so only an explicit holder may change another
+        // user's row — grant it, deny it, or clear a deny. Without
+        // this, a plain admin (effective everything by role default)
+        // could grant it to himself or a puppet, or deny it to the
+        // main admin, and walk around the explicit-grant rule.
+        // Lowering his own row stays allowed (an owner may give the
+        // grant up); raising it never is. No-op repeats stay allowed
+        // so permission forms can echo the current value.
+        if ($targetUser !== null && array_key_exists(self::MANAGE_CODE, $overrides)) {
+            $requested = $overrides[self::MANAGE_CODE];
+            $currentValue = $current[self::MANAGE_CODE] ?? null;
+
+            if ($requested !== $currentValue) {
+                $isSelf = (int) $request->user()?->id === (int) $targetUser->id;
+                $lowersSelf = $isSelf && (
+                    ($currentValue === true && $requested !== true)
+                    || ($currentValue === null && $requested === false)
+                );
+
+                abort_unless(
+                    $this->permissions->canUseUserProtection($request->user()) || $lowersSelf,
+                    403,
+                    __('errors.permissions_manage_admin_only'),
+                );
+            }
+        }
 
         foreach ($overrides as $code => $granted) {
             // Granting a code, or clearing an explicit deny on it,
@@ -192,7 +224,7 @@ class PermissionController extends Controller
             'overrides.*' => ['nullable', 'boolean'],
         ]);
 
-        $this->guardOverrides($request, $validated['overrides'], $this->permissions->overridesFor($user));
+        $this->guardOverrides($request, $validated['overrides'], $this->permissions->overridesFor($user), $user);
 
         // Only a full admin may touch another admin's overrides —
         // and his own are covered by the no-self-raise rule below.
@@ -305,6 +337,11 @@ class PermissionController extends Controller
         return response()->json([
             'role' => $user->role?->value,
             'permissions' => $this->permissions->effectiveFor($user),
+            // Account protection needs more than the effective
+            // permissions.manage above: a system admin with an
+            // explicit personal grant. Frontends show the protection
+            // control only when this is true.
+            'can_manage_user_protection' => $this->permissions->canUseUserProtection($user),
         ]);
     }
 }

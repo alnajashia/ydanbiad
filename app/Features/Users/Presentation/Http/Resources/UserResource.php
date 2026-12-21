@@ -3,6 +3,7 @@
 namespace App\Features\Users\Presentation\Http\Resources;
 
 use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
+use App\Features\Permissions\Application\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Log;
@@ -40,7 +41,15 @@ class UserResource extends JsonResource
             'identity_expiry_date' => $this->identityExpiryDate->format('Y-m-d'),
             'account_verified_at' => $this->accountVerifiedAt?->format(DATE_ATOM),
             'role' => $this->role->value,
-            'is_protected' => $this->isProtected,
+            // Protection is visible only to a system admin with an
+            // explicit permissions.manage grant; for everyone else
+            // (including the account owner without that grant, and
+            // unauthenticated login/register responses) the field is
+            // omitted entirely, not merely false.
+            'is_protected' => $this->when(
+                app(PermissionService::class)->canUseUserProtection($request->user()),
+                $this->isProtected,
+            ),
             'customer' => $this->customer !== null ? new CustomerResource($this->customer) : null,
             'created_at' => $this->createdAt?->format(DATE_ATOM),
             'updated_at' => $this->updatedAt?->format(DATE_ATOM),

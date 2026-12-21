@@ -20,6 +20,14 @@ function denyUserPermission(User $user, string $code): void
     );
 }
 
+function grantExplicitManage(User $user): void
+{
+    DB::table('user_permissions')->updateOrInsert(
+        ['user_id' => $user->id, 'permission_code' => 'permissions.manage'],
+        ['granted' => true, 'created_at' => now(), 'updated_at' => now()],
+    );
+}
+
 function validAdminCreatePayload(array $overrides = []): array
 {
     return array_merge([
@@ -44,6 +52,7 @@ test('an admin explicitly denied settings and permissions is blocked from settin
 
     // Ahmed's exact flow: the main admin withholds both permissions
     // from the other admin through the permissions API.
+    grantExplicitManage($mainAdmin);
     Sanctum::actingAs($mainAdmin);
     $this->putJson("/api/admin/users/{$secondAdmin->id}/permissions", [
         'overrides' => ['settings.manage' => false, 'permissions.manage' => false],
@@ -324,6 +333,7 @@ test('a denied admin cannot create or promote an admin, edit another admin, rese
     $mainProfile = Employee::factory()->create(['user_id' => $mainAdmin->id]);
     $puppet = User::factory()->employee()->create();
 
+    grantExplicitManage($mainAdmin);
     Sanctum::actingAs($mainAdmin);
     $this->putJson("/api/admin/users/{$secondAdmin->id}/permissions", [
         'overrides' => ['settings.manage' => false, 'permissions.manage' => false],
@@ -379,6 +389,7 @@ test('a denied admin cannot create or promote an admin, edit another admin, rese
 
 test('protected account stays untouchable by a denied admin, and the owner keeps control', function () {
     $mainAdmin = User::factory()->admin()->create(['is_protected' => true]);
+    grantExplicitManage($mainAdmin);
     $secondAdmin = User::factory()->admin()->create();
     denyUserPermission($secondAdmin, 'settings.manage');
     denyUserPermission($secondAdmin, 'permissions.manage');
@@ -404,6 +415,7 @@ test('a non-admin permissions holder cannot grant a permission he does not hold'
     $holder = User::factory()->employee()->create();
     $target = User::factory()->employee()->create();
 
+    grantExplicitManage($admin);
     Sanctum::actingAs($admin);
     $this->putJson("/api/admin/users/{$holder->id}/permissions", [
         'overrides' => ['permissions.manage' => true],
