@@ -44,7 +44,7 @@ function epCreateUserPayload(array $overrides = []): array
     ], $overrides);
 }
 
-test('a plain admin with only the role default cannot use or see protection on any path', function () {
+test('a plain admin with only the role default cannot use protection, sees the flag in the users list, and cannot view a protected detail', function () {
     $plainAdmin = User::factory()->admin()->create();
     $protectedAdmin = User::factory()->admin()->create(['is_protected' => true]);
     $target = User::factory()->create();
@@ -60,14 +60,21 @@ test('a plain admin with only the role default cannot use or see protection on a
     expect($mine->json('permissions')['permissions.manage'])->toBeTrue()
         ->and($mine->json('can_manage_user_protection'))->toBeFalse();
 
-    // Hidden everywhere: own profile, show, and the users list.
+    // The flag stays visible in the users LIST (2026-12-22) so
+    // the UI hides every button, details included — but the
+    // protected detail itself is refused server-side to anyone
+    // but its owner. His own profile (/me) still omits the flag,
+    // and visibility grants no toggle power (below).
     $this->getJson('/api/me')->assertOk()->assertJsonMissingPath('user.is_protected');
-    $this->getJson("/api/users/{$protectedAdmin->id}")->assertOk()
-        ->assertJsonMissingPath('user.is_protected');
+    $this->getJson("/api/users/{$protectedAdmin->id}")->assertForbidden();
+    $this->getJson("/api/users/{$plainAdmin->id}")->assertOk()
+        ->assertJsonPath('user.is_protected', false);
     $list = $this->getJson('/api/users?per_page=100')->assertOk();
     foreach ($list->json('data') as $row) {
-        expect($row)->not->toHaveKey('is_protected');
+        expect($row)->toHaveKey('is_protected')
+            ->and($row['is_protected'])->toBeBool();
     }
+    expect(collect($list->json('data'))->firstWhere('id', $protectedAdmin->id)['is_protected'])->toBeTrue();
 
     // Every toggle path blocked — including no-op toggles, so the
     // endpoint cannot be used as an oracle for who is protected:
@@ -89,8 +96,8 @@ test('a plain admin with only the role default cannot use or see protection on a
         ->and(User::query()->where('is_protected', true)->count())->toBe(1);
 
     // Ordinary admin work is untouched: he can still edit and
-    // activate/suspend (split permissions preserved), just without
-    // ever seeing the protection field.
+    // activate/suspend (split permissions preserved). Mutation
+    // responses still omit the field for a non-explicit viewer.
     $this->putJson("/api/users/{$target->id}", ['full_name' => 'اسم معدّل'])
         ->assertOk()->assertJsonMissingPath('user.is_protected');
     $this->patchJson("/api/users/{$target->id}/suspend")
@@ -280,7 +287,7 @@ test('an explicit deny removes protection power and visibility, and a job deny c
     expect($target->fresh()->is_protected)->toBeTrue();
 });
 
-test('is_protected is hidden in employee and activity-log responses for non-explicit viewers', function () {
+test('is_protected is visible read-only in the employee list for employees.view staff, and stays hidden in activity logs for non-explicit viewers', function () {
     $mainAdmin = User::factory()->admin()->create();
     epSetManageOverride($mainAdmin, true);
     $plainAdmin = User::factory()->admin()->create();
@@ -298,12 +305,15 @@ test('is_protected is hidden in employee and activity-log responses for non-expl
     $logs = $this->getJson('/api/admin/activity-logs?action=admin.user_protection_changed')->assertOk();
     expect(collect($logs->json('data'))->pluck('new_values.is_protected'))->toContain(true);
 
-    // Plain admin sees neither the field nor the audit values.
+    // Plain admin (employees.view by default) sees the read-only
+    // flag in the employee list, but not the audit values.
     Sanctum::actingAs($plainAdmin);
     $employees = $this->getJson('/api/employees?per_page=100')->assertOk();
+    $plainRow = collect($employees->json('data'))->firstWhere('user_id', $employee->id);
+    expect($plainRow['user']['is_protected'])->toBeTrue();
     foreach ($employees->json('data') as $employeeRow) {
         if (is_array($employeeRow['user'] ?? null)) {
-            expect($employeeRow['user'])->not->toHaveKey('is_protected');
+            expect($employeeRow['user'])->toHaveKey('is_protected');
         }
     }
 

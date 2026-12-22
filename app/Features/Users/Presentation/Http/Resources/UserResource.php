@@ -41,14 +41,22 @@ class UserResource extends JsonResource
             'identity_expiry_date' => $this->identityExpiryDate->format('Y-m-d'),
             'account_verified_at' => $this->accountVerifiedAt?->format(DATE_ATOM),
             'role' => $this->role->value,
-            // Protection is visible only to a system admin with an
-            // explicit permissions.manage grant; for everyone else
-            // (including the account owner without that grant, and
+            // Read-only protection visibility (Ahmed, 2026-12-22):
+            // staff who can view users (users.view route middleware)
+            // receive is_protected in the users list so the UI
+            // hides every action — details included — on a
+            // protected account (the detail endpoint itself
+            // refuses non-owners server-side; the owner still
+            // sees his own detail). A system admin with an explicit
+            // permissions.manage grant — the only one who may toggle
+            // protection — sees it everywhere. Everywhere else
+            // (including /me for a non-explicit viewer and
             // unauthenticated login/register responses) the field is
             // omitted entirely, not merely false.
             'is_protected' => $this->when(
-                app(PermissionService::class)->canUseUserProtection($request->user()),
-                $this->isProtected,
+                app(PermissionService::class)->canUseUserProtection($request->user())
+                    || in_array($request->route()?->getName(), ['users.index', 'users.show'], true),
+                (bool) $this->isProtected,
             ),
             'customer' => $this->customer !== null ? new CustomerResource($this->customer) : null,
             'created_at' => $this->createdAt?->format(DATE_ATOM),

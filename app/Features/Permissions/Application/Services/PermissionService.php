@@ -59,10 +59,11 @@ class PermissionService
     /**
      * A "full" admin: admin role AND إدارة الصلاحيات effectively his
      * (not explicitly denied). Only a full admin may create or promote
-     * another admin, edit/delete/suspend another admin, reset another
-     * user's password or phone, change roles, grant إدارة الصلاحيات,
-     * or turn account protection on. A denied admin keeps only the
-     * permissions that were not withheld from him.
+     * an admin or grant إدارة الصلاحيات. Editing, activating,
+     * suspending or deleting a non-protected admin needs only the
+     * matching users.* permission (Ahmed, 2026-12-22) — there is no
+     * blanket admin-target restriction. A denied admin keeps only
+     * the permissions that were not withheld from him.
      */
     public function isFullAdmin(?User $user): bool
     {
@@ -109,9 +110,13 @@ class PermissionService
      * a system admin who was EXPLICITLY granted إدارة الصلاحيات
      * (permissions.manage) personally. The admin role's effective
      * "everything" default is NOT enough — a newly created admin
-     * cannot protect himself or anyone, cannot stop protection, and
-     * does not even see the is_protected field, until an explicit
-     * holder grants him permissions.manage by name. An explicit
+     * cannot protect himself or anyone and cannot stop protection
+     * until an explicit holder grants him permissions.manage by
+     * name. (The only wider visibility is the is_protected flag in
+     * the users/employees lists so the UI can hide every action,
+     * details included; the detail endpoints refuse non-owners
+     * server-side, and operating protection stays explicit-grant
+     * only.) An explicit
      * deny removes the grant row's effect entirely (deny wins): a
      * denied admin has no explicit grant and is blocked like anyone
      * else. A non-admin holder of permissions.manage is also not

@@ -10,11 +10,15 @@ use Illuminate\Validation\ValidationException;
  * Protected accounts (users.is_protected, Ahmed 2026-12-21).
  *
  * While protection is on for an account, NOBODY else — not even
- * another admin — may modify it in any way: edit its data, activate
- * or suspend it, delete it, change its permissions, reset its
- * password, or edit/delete its employee or customer profile. The
- * account owner himself keeps full control of his own account,
- * including changing his own password and turning protection off.
+ * another admin — may do anything with it at all (Ahmed,
+ * 2026-12-22, strengthened): not even view/fetch its details
+ * (user detail, employee detail, its permissions detail, or any
+ * other single-record endpoint returning its details), let alone
+ * edit its data, activate or suspend it, delete it, change its
+ * permissions, reset its password, or edit/delete its employee
+ * or customer profile. The account owner himself keeps full
+ * control of his own account, including viewing his own details,
+ * changing his own password and turning protection off.
  *
  * Using protection at all is reserved to a system admin who was
  * EXPLICITLY granted إدارة الصلاحيات personally (منح صريح,
@@ -22,7 +26,12 @@ use Illuminate\Validation\ValidationException;
  * default is not enough. A newly created admin, an admin denied
  * إدارة الصلاحيات, and a non-admin holder of it are all blocked
  * from every protection path (toggle, create-born-protected, and
- * the edit form) and do not even see the is_protected field.
+ * the edit form). The only read-only visibility left
+ * (2026-12-22) is the is_protected flag itself in the
+ * users/employees LISTS, so the UI hides every action — details
+ * included — on a protected account; the detail endpoints
+ * themselves refuse non-owners server-side, and that flag grants
+ * no power to toggle or bypass protection.
  * Otherwise any admin could protect himself and lock the main
  * admin out of ever editing him again.
  * Turning it OFF is reserved to the account owner himself AND
@@ -45,7 +54,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Every endpoint that mutates a user (or his employee/customer
  * profile, or his permission overrides) calls this guard before
- * writing. Self-service paths that only ever act on the caller
+ * writing, and every single-record detail endpoint for a user
+ * calls the view guard before returning anything. Self-service paths that only ever act on the caller
  * (POST /me/password, customer profile, forgot/reset password with
  * the code sent to the owner's own phone) need no guard: the owner
  * is the only person who can use them on his account.
@@ -79,6 +89,32 @@ final class UserProtectionGuard
 
         if ($target !== null) {
             self::assertActorCanMutate($actor, $target);
+        }
+    }
+
+    /**
+     * Block VIEWING a protected account's details by someone other
+     * than its owner (Ahmed, 2026-12-22): protected means protected
+     * from everything, literally — a direct request for the user /
+     * employee / permissions detail is refused 403, however many
+     * permissions the caller holds. Only the owner sees his own
+     * details. Lists still carry the is_protected flag so the UI
+     * can hide every button, details included.
+     */
+    public static function assertActorCanView(?User $actor, User $target): void
+    {
+        self::assertActorCanMutate($actor, $target);
+    }
+
+    /**
+     * Same view check when only the target's id is at hand.
+     */
+    public static function assertActorCanViewUserId(?User $actor, int $targetUserId): void
+    {
+        $target = User::query()->find($targetUserId);
+
+        if ($target !== null) {
+            self::assertActorCanView($actor, $target);
         }
     }
 

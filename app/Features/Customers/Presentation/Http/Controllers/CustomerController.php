@@ -125,6 +125,10 @@ class CustomerController extends Controller
 
         $this->guardAdminOnOthers($request, 'users.view', $entity->userId);
 
+        // A protected account's customer details are the owner's
+        // alone (2026-12-22), like every other detail of his.
+        UserProtectionGuard::assertActorCanViewUserId($user, $entity->userId);
+
         return response()->json(['customer' => new CustomerResource($entity)]);
     }
 

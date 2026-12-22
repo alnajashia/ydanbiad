@@ -31,25 +31,15 @@ class UserController extends Controller
         private readonly PermissionService $permissions,
     ) {}
 
-    /**
-     * Creating/promoting an admin, or touching another admin's
-     * account at all, is reserved to a full admin (admin role +
-     * إدارة الصلاحيات not denied). Without this, an admin denied
-     * settings/permissions could create a fresh admin puppet, reset
-     * the main admin's password/phone, or delete/suspend him — and
-     * walk around every deny.
-     */
-    private function guardAdminAccount(Request $request, ?User $target): void
-    {
-        abort_if(
-            $target !== null
-                && $target->role === UserRole::Admin
-                && (int) $request->user()?->id !== (int) $target->id
-                && ! $this->permissions->isFullAdmin($request->user()),
-            403,
-            __('errors.admin_account_manage_only'),
-        );
-    }
+    // No blanket admin-target restriction (Ahmed, 2026-12-22): a
+    // non-protected system admin is edited, activated, suspended or
+    // deleted by whoever holds the matching permission (users.edit /
+    // users.activate / users.delete, route middleware, explicit deny
+    // wins) exactly like any other user. Only a protected account is
+    // untouchable by others (UserProtectionGuard), and only the
+    // sensitive sub-actions below keep their own guards: creating or
+    // promoting an admin, changing a role, and resetting another
+    // user's password or phone.
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -86,8 +76,13 @@ class UserController extends Controller
         return response()->json(['user' => new UserResource($user)], 201);
     }
 
-    public function show(User $user): JsonResponse
+    public function show(Request $request, User $user): JsonResponse
     {
+        // A protected account's details are the owner's alone
+        // (2026-12-22): any other caller — admin or not, whatever
+        // permissions he holds — is refused server-side.
+        UserProtectionGuard::assertActorCanView($request->user(), $user);
+
         $entity = $this->userService->find($user->id);
 
         if ($entity === null) {
@@ -105,8 +100,6 @@ class UserController extends Controller
         $target = User::query()->find($userId);
 
         if ($target !== null) {
-            $this->guardAdminAccount($request, $target);
-
             $isSelf = (int) $request->user()?->id === (int) $target->id;
 
             // Role changes are permission changes: only a holder of
@@ -175,7 +168,6 @@ class UserController extends Controller
 
     public function destroy(Request $request, int $userId): JsonResponse
     {
-        $this->guardAdminAccount($request, User::query()->find($userId));
         abort_if((int) $request->user()?->id === $userId, 403, __('errors.unauthorized'));
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
 
@@ -186,7 +178,6 @@ class UserController extends Controller
 
     public function activate(Request $request, int $userId): JsonResponse
     {
-        $this->guardAdminAccount($request, User::query()->find($userId));
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
 
         $before = User::query()->find($userId);
@@ -205,7 +196,6 @@ class UserController extends Controller
     public function suspend(Request $request, int $userId): JsonResponse
     {
         abort_if((int) $request->user()?->id === $userId, 403, __('errors.unauthorized'));
-        $this->guardAdminAccount($request, User::query()->find($userId));
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $userId);
 
         $before = User::query()->find($userId);

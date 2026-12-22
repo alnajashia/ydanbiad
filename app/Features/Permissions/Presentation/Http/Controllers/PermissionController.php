@@ -20,8 +20,8 @@ class PermissionController extends Controller
      * the route like anyone else. The guards below stop every holder
      * from escalating by any route:
      * - only a full admin (admin role + permissions.manage not denied)
-     *   may grant/revoke permissions.manage or touch an admin target,
-     *   and changing a user's explicit permissions.manage row at all
+     *   may grant/revoke permissions.manage, and changing a user's
+     *   explicit permissions.manage row at all
      *   requires an explicit holder (below), so a plain admin cannot
      *   mint the explicit grant that unlocks account protection;
      * - nobody may grant (or un-deny) a permission he does not
@@ -31,6 +31,11 @@ class PermissionController extends Controller
      *   other — may raise the actor's own effective permissions;
      *   the write is rolled back if it would. Denying himself more
      *   stays allowed.
+     * There is no blanket admin-target restriction (Ahmed,
+     * 2026-12-22): a permissions.manage holder may change a
+     * non-protected admin's ordinary overrides like anyone else's;
+     * only the permissions.manage row itself (above) and protected
+     * accounts (UserProtectionGuard) stay restricted.
      */
     private const MANAGE_CODE = 'permissions.manage';
 
@@ -143,8 +148,12 @@ class PermissionController extends Controller
         ]);
     }
 
-    public function showForUser(User $user): JsonResponse
+    public function showForUser(Request $request, User $user): JsonResponse
     {
+        // A protected account's permissions detail is the owner's
+        // alone (2026-12-22), like every other detail of his.
+        UserProtectionGuard::assertActorCanView($request->user(), $user);
+
         return response()->json([
             'user_id' => $user->id,
             'role' => $user->role?->value,
@@ -226,16 +235,6 @@ class PermissionController extends Controller
 
         $this->guardOverrides($request, $validated['overrides'], $this->permissions->overridesFor($user), $user);
 
-        // Only a full admin may touch another admin's overrides —
-        // and his own are covered by the no-self-raise rule below.
-        abort_if(
-            $user->role?->value === 'admin'
-                && $request->user()?->id !== $user->id
-                && ! $this->actorIsFullAdmin($request),
-            403,
-            __('errors.permissions_admin_target'),
-        );
-
         // A protected account's permissions can only be changed by
         // its owner — not even by another admin.
         UserProtectionGuard::assertActorCanMutate($request->user(), $user);
@@ -245,7 +244,7 @@ class PermissionController extends Controller
             fn () => $this->permissions->setOverrides($user, $validated['overrides']),
         );
 
-        return $this->showForUser($user);
+        return $this->showForUser($request, $user);
     }
 
     /**

@@ -113,7 +113,7 @@ test('admin grants permissions.manage to an employee who can then manage others,
     ])->assertForbidden();
 });
 
-test('a non-admin holder cannot escalate: no granting permissions.manage, no self/job/own-role edits, no touching admin', function () {
+test('a non-admin holder cannot escalate: no granting permissions.manage and no self/job/own-role edits, but ordinary overrides of a non-protected admin are his to deny', function () {
     $admin = User::factory()->admin()->create();
     grantExplicitManageTo($admin);
     $holder = staffWithBranch();
@@ -150,9 +150,16 @@ test('a non-admin holder cannot escalate: no granting permissions.manage, no sel
         'permissions' => ['employee.self', 'prices.manage'],
     ])->assertForbidden();
 
-    // Cannot touch the admin's overrides.
-    $this->putJson("/api/admin/users/{$admin->id}/permissions", [
+    // No blanket admin-target restriction (Ahmed, 2026-12-22): a
+    // non-protected admin's ordinary overrides can be denied by a
+    // permissions.manage holder like anyone else's. The
+    // permissions.manage row itself stays explicit-holder only.
+    $denied = $this->putJson("/api/admin/users/{$admin->id}/permissions", [
         'overrides' => ['shipments.view' => false],
+    ])->assertOk();
+    expect($denied->json('effective')['shipments.view'])->toBeFalse();
+    $this->putJson("/api/admin/users/{$admin->id}/permissions", [
+        'overrides' => ['permissions.manage' => false],
     ])->assertForbidden();
 
     // Nothing was written by the refused attempts.

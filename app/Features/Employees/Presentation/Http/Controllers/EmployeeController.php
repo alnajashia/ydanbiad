@@ -10,10 +10,8 @@ use App\Features\Employees\Presentation\Http\Requests\StoreAdminEmployeeWithAcco
 use App\Features\Employees\Presentation\Http\Requests\StoreEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Requests\UpdateEmployeeRequest;
 use App\Features\Employees\Presentation\Http\Resources\EmployeeResource;
-use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Domain\Enums\UserRole;
-use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Features\Users\Presentation\Http\Controllers\Concerns\GuardsStaffPersonalData;
 use App\Features\Users\Presentation\Http\Resources\UserResource;
 use App\Http\Controllers\Controller;
@@ -29,29 +27,14 @@ class EmployeeController extends Controller
     public function __construct(
         private readonly EmployeeService $employeeService,
         private readonly CreateBranchEmployeeUseCase $createWithAccount,
-        private readonly PermissionService $permissions,
     ) {}
 
-    /**
-     * An admin's employee profile decides his job — and a job deny
-     * can strip his permissions. Only a full admin may attach, edit
-     * or delete another admin's profile; a denied admin cannot use
-     * the employees endpoints to walk around his denies or strip
-     * the main admin.
-     */
-    private function guardAdminProfile(Request $request, int $targetUserId): void
-    {
-        $target = User::query()->find($targetUserId);
-
-        abort_if(
-            $target !== null
-                && $target->role === UserRole::Admin
-                && (int) $request->user()?->id !== (int) $target->id
-                && ! $this->permissions->isFullAdmin($request->user()),
-            403,
-            __('errors.admin_account_manage_only'),
-        );
-    }
+    // No blanket admin-target restriction (Ahmed, 2026-12-22): the
+    // employee profile of a non-protected admin is attached, edited
+    // or deleted by whoever holds employees.create/edit/delete
+    // (route middleware, explicit deny wins, branch scoping in the
+    // service). Only a protected account's profile is untouchable
+    // by others (UserProtectionGuard).
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -67,7 +50,6 @@ class EmployeeController extends Controller
         // changes that account's role — never on a protected account
         // by someone other than its owner.
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), (int) $request->validated()['user_id']);
-        $this->guardAdminProfile($request, (int) $request->validated()['user_id']);
 
         // Staff may not attach a profile to themselves to change
         // their own job/role; only an admin manages his own profile.
@@ -109,6 +91,10 @@ class EmployeeController extends Controller
             abort(404);
         }
 
+        // A protected account's employee details are the owner's
+        // alone (2026-12-22), like the user detail.
+        UserProtectionGuard::assertActorCanViewUserId($request->user(), $entity->userId);
+
         return response()->json(['employee' => new EmployeeResource($entity)]);
     }
 
@@ -121,7 +107,6 @@ class EmployeeController extends Controller
         }
 
         $this->guardStaffPersonalEdit($request, $entity->userId);
-        $this->guardAdminProfile($request, $entity->userId);
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $entity->userId);
 
         $updated = $this->employeeService->update($request->user(), $employee, UpdateEmployeeDTO::toDto($request->validated()));
@@ -137,7 +122,6 @@ class EmployeeController extends Controller
             abort(404);
         }
 
-        $this->guardAdminProfile($request, $entity->userId);
         UserProtectionGuard::assertActorCanMutateUserId($request->user(), $entity->userId);
 
         $this->employeeService->delete($employee);
