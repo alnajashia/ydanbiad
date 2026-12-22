@@ -3,6 +3,7 @@
 namespace App\Features\Employees\Application\Support;
 
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
+use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 
@@ -78,6 +79,92 @@ final class JobRoleResolver
             self::ROLE_BY_JOB,
             static fn (UserRole $mapped): bool => $mapped === $role,
         ));
+    }
+
+    /**
+     * The job a staff account created by ROLE (users page) is born
+     * with, so he exists in the employees list from the first moment
+     * (Ahmed, 2026-12-22: a branch manager created as a user never
+     * appeared among the employees nor in the branch-manager picker,
+     * because only an employee record puts a person there).
+     */
+    public static function canonicalJobNameForRole(UserRole $role): ?string
+    {
+        return match ($role) {
+            UserRole::BranchManager => 'مدير فرع',
+            UserRole::WarehouseKeeper => 'أمين مخزن',
+            UserRole::Courier => 'موصل',
+            UserRole::Driver => 'سائق',
+            UserRole::Employee => 'موظف',
+            default => null,
+        };
+    }
+
+    /**
+     * Every staff account owns an employee record — the employees
+     * list and every assignment picker read records, not accounts.
+     * Creates the missing record (job from the role, no branch yet:
+     * staff without a branch still cannot log in until assigned).
+     * Admins and customers never get one. Idempotent.
+     */
+    public static function ensureEmployeeProfile(User $user): ?Employee
+    {
+        if (! in_array($user->role, self::STAFF_ROLES, true)) {
+            return null;
+        }
+
+        $existing = Employee::query()->where('user_id', $user->id)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        return Employee::query()->create([
+            'user_id' => $user->id,
+            'branch_id' => null,
+            'job_id' => self::jobForRole($user->role)->id,
+        ]);
+    }
+
+    /**
+     * An explicit role change (users page, إدارة الصلاحيات holder)
+     * is an explicit kind change: the employee record follows, so
+     * a person promoted to branch_manager holds the «مدير فرع» job
+     * and appears in the branch-manager picker, and a demoted one
+     * leaves it. Creates the record first when missing.
+     */
+    public static function syncEmployeeJobToRole(User $user): ?Employee
+    {
+        $employee = self::ensureEmployeeProfile($user);
+        if ($employee === null) {
+            return null;
+        }
+
+        $job = self::jobForRole($user->role);
+        if ((int) $employee->job_id !== (int) $job->id) {
+            $employee->forceFill(['job_id' => $job->id])->save();
+        }
+
+        return $employee;
+    }
+
+    /**
+     * The existing job that means this role (spelling variants
+     * included — «موصّل» is «موصل»), or the canonical job created
+     * on first need. The plain employee role matches only the
+     * generic «موظف» job, never a specific title like reception.
+     */
+    public static function jobForRole(UserRole $role): Job
+    {
+        $canonical = self::canonicalJobNameForRole($role);
+        $accepted = $role === UserRole::Employee
+            ? [self::normalize($canonical)]
+            : self::jobNamesForRole($role);
+
+        $job = Job::query()->get()->first(
+            fn (Job $candidate): bool => in_array(self::normalize($candidate->name), $accepted, true),
+        );
+
+        return $job ?? Job::query()->create(['name' => $canonical]);
     }
 
     /**

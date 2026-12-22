@@ -16,7 +16,13 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
      */
     public function create(array $data): EmployeeEntity
     {
-        $model = Employee::create($data);
+        // A staff account may already own the record born with it
+        // (users page) — adopt that record with the branch/job given
+        // here instead of colliding with its unique user_id.
+        $model = Employee::query()->updateOrCreate(
+            ['user_id' => $data['user_id']],
+            $data,
+        );
         BranchManagerSynchronizer::syncFromEmployee($model);
         $model->load(['job', 'user', 'branch']);
 

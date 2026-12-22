@@ -3,6 +3,8 @@
 namespace App\Features\Users\Presentation\Http\Controllers;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
+use App\Features\Employees\Application\Support\JobRoleResolver;
+use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
 use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
@@ -72,6 +74,15 @@ class UserController extends Controller
         }
 
         $user = $this->userService->create(CreateUserDTO::toDto($validated));
+
+        // A staff account born here (branch manager, courier, …)
+        // gets its employee record immediately — the employees
+        // list and the assignment pickers read records, so without
+        // one the person is invisible there (Ahmed, 2026-12-22).
+        $model = User::query()->find($user->id);
+        if ($model !== null) {
+            JobRoleResolver::ensureEmployeeProfile($model);
+        }
 
         return response()->json(['user' => new UserResource($user)], 201);
     }
@@ -161,7 +172,22 @@ class UserController extends Controller
             }
         }
 
+        $roleBefore = $target?->role;
         $updated = $this->userService->update($userId, UpdateUserDTO::toDto($validated));
+
+        // An explicit role change moves the employee record with
+        // it: promoted to branch_manager he holds the «مدير فرع»
+        // job (and appears in the employees list and the manager
+        // picker); changed away, the branch promotes a successor.
+        if ($roleBefore !== null && $updated->role !== $roleBefore) {
+            $model = User::query()->find($userId);
+            if ($model !== null) {
+                $employee = JobRoleResolver::syncEmployeeJobToRole($model);
+                if ($employee !== null) {
+                    BranchManagerSynchronizer::syncFromEmployee($employee);
+                }
+            }
+        }
 
         return response()->json(['user' => new UserResource($updated)]);
     }
