@@ -15,11 +15,20 @@ class EmployeeResource extends JsonResource
     {
         $user = $this->user;
 
-        // Same rule as UserResource: is_protected is visible only
-        // to a system admin with an explicit permissions.manage
-        // grant; everyone else does not receive the field at all.
-        if (is_array($user) && ! app(PermissionService::class)->canUseUserProtection($request->user())) {
+        // Same read-only visibility as UserResource (2026-12-22):
+        // staff who can view employees (employees.view route
+        // middleware) receive user.is_protected in the employees
+        // list and employee detail so the UI hides every action
+        // except details on a protected account; a system admin
+        // with an explicit permissions.manage grant sees it
+        // everywhere. Toggling protection stays explicit-grant
+        // only — visibility grants no power over the account.
+        if (is_array($user)
+            && ! app(PermissionService::class)->canUseUserProtection($request->user())
+            && ! in_array($request->route()?->getName(), ['employees.index', 'employees.show'], true)) {
             unset($user['is_protected']);
+        } elseif (is_array($user) && array_key_exists('is_protected', $user)) {
+            $user['is_protected'] = (bool) $user['is_protected'];
         }
 
         return [

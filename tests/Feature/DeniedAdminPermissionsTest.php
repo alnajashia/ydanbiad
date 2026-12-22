@@ -327,7 +327,7 @@ test('a denied admin cannot self-grant through own overrides, own job, role defa
     ])->assertForbidden();
 });
 
-test('a denied admin cannot create or promote an admin, edit another admin, reset credentials, or protect accounts', function () {
+test('a denied admin cannot create or promote an admin, reset credentials, or protect accounts, but edits and suspends a non-protected admin with the permissions he still holds', function () {
     $mainAdmin = User::factory()->admin()->create();
     $secondAdmin = User::factory()->admin()->create();
     $mainProfile = Employee::factory()->create(['user_id' => $mainAdmin->id]);
@@ -347,15 +347,23 @@ test('a denied admin cannot create or promote an admin, edit another admin, rese
     $this->putJson("/api/users/{$puppet->id}", ['role' => 'branch_manager'])->assertForbidden();
     expect($puppet->fresh()->role->value)->toBe('employee');
 
-    // Editing another admin in any way (Ahmed's complaint).
-    $this->putJson("/api/users/{$mainAdmin->id}", ['full_name' => 'معدّل'])->assertForbidden();
-    $this->patchJson("/api/users/{$mainAdmin->id}", ['full_name' => 'معدّل'])->assertForbidden();
+    // No blanket admin-target restriction (Ahmed, 2026-12-22): the
+    // main admin is not protected, and this admin still holds
+    // users.edit / users.activate / users.delete, so ordinary
+    // actions on him work exactly as on any other user. Only the
+    // sensitive sub-actions (password, phone, role) stay reserved
+    // to إدارة الصلاحيات, which was withheld from him.
+    $this->putJson("/api/users/{$mainAdmin->id}", ['full_name' => 'معدّل'])->assertOk();
+    $this->patchJson("/api/users/{$mainAdmin->id}", ['full_name' => 'المدير الرئيسي'])->assertOk();
     $this->putJson("/api/users/{$mainAdmin->id}", ['password' => 'hacked12345'])->assertForbidden();
     $this->putJson("/api/users/{$mainAdmin->id}", ['phone' => '777000111'])->assertForbidden();
-    $this->deleteJson("/api/users/{$mainAdmin->id}")->assertForbidden();
-    $this->patchJson("/api/users/{$mainAdmin->id}/suspend")->assertForbidden();
-    $this->patchJson("/api/users/{$mainAdmin->id}/activate")->assertForbidden();
-    expect($mainAdmin->fresh()->full_name)->not->toBe('معدّل');
+    $this->putJson("/api/users/{$mainAdmin->id}", ['role' => 'employee'])->assertForbidden();
+    $this->patchJson("/api/users/{$mainAdmin->id}/suspend")->assertOk();
+    expect($mainAdmin->fresh()->status->value)->toBe('suspended');
+    $this->patchJson("/api/users/{$mainAdmin->id}/activate")->assertOk();
+    $thirdAdmin = User::factory()->admin()->create();
+    $this->deleteJson("/api/users/{$thirdAdmin->id}")->assertOk();
+    expect($thirdAdmin->fresh()->deleted_at)->not->toBeNull();
 
     // Credential takeover of a non-admin is also closed.
     $this->putJson("/api/users/{$puppet->id}", ['password' => 'hacked12345'])->assertForbidden();
@@ -376,9 +384,10 @@ test('a denied admin cannot create or promote an admin, edit another admin, rese
     ]))->assertForbidden();
     expect($secondAdmin->fresh()->is_protected)->toBeFalse();
 
-    // The main admin's employee profile (his job) is untouchable.
-    $this->putJson("/api/employees/{$mainProfile->id}", ['job_id' => $mainProfile->job_id])->assertForbidden();
-    $this->deleteJson("/api/employees/{$mainProfile->id}")->assertForbidden();
+    // The non-protected main admin's employee profile follows the
+    // same rule: employees.edit/delete he still holds decide.
+    $this->putJson("/api/employees/{$mainProfile->id}", ['job_id' => $mainProfile->job_id])->assertOk();
+    $this->deleteJson("/api/employees/{$mainProfile->id}")->assertOk();
 
     // A normal full admin can still do all of these.
     Sanctum::actingAs($mainAdmin);

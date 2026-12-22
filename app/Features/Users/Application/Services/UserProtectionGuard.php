@@ -22,7 +22,11 @@ use Illuminate\Validation\ValidationException;
  * default is not enough. A newly created admin, an admin denied
  * إدارة الصلاحيات, and a non-admin holder of it are all blocked
  * from every protection path (toggle, create-born-protected, and
- * the edit form) and do not even see the is_protected field.
+ * the edit form). Read-only visibility is wider (2026-12-22):
+ * staff who can view users/employees receive is_protected in the
+ * users/employees lists and details so the UI hides every action
+ * except details on a protected account; that visibility grants
+ * no power to toggle or bypass protection.
  * Otherwise any admin could protect himself and lock the main
  * admin out of ever editing him again.
  * Turning it OFF is reserved to the account owner himself AND
