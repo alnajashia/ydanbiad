@@ -148,8 +148,12 @@ class PermissionController extends Controller
         ]);
     }
 
-    public function showForUser(User $user): JsonResponse
+    public function showForUser(Request $request, User $user): JsonResponse
     {
+        // A protected account's permissions detail is the owner's
+        // alone (2026-12-22), like every other detail of his.
+        UserProtectionGuard::assertActorCanView($request->user(), $user);
+
         return response()->json([
             'user_id' => $user->id,
             'role' => $user->role?->value,
@@ -240,7 +244,7 @@ class PermissionController extends Controller
             fn () => $this->permissions->setOverrides($user, $validated['overrides']),
         );
 
-        return $this->showForUser($user);
+        return $this->showForUser($request, $user);
     }
 
     /**

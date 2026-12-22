@@ -18,8 +18,9 @@ class EmployeeResource extends JsonResource
         // Same read-only visibility as UserResource (2026-12-22):
         // staff who can view employees (employees.view route
         // middleware) receive user.is_protected in the employees
-        // list and employee detail so the UI hides every action
-        // except details on a protected account; a system admin
+        // list so the UI hides every action — details included —
+        // on a protected account (the detail endpoint itself
+        // refuses non-owners server-side); a system admin
         // with an explicit permissions.manage grant sees it
         // everywhere. Toggling protection stays explicit-grant
         // only — visibility grants no power over the account.

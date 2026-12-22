@@ -44,7 +44,7 @@ function epCreateUserPayload(array $overrides = []): array
     ], $overrides);
 }
 
-test('a plain admin with only the role default cannot use protection, but sees it read-only in the users list and detail', function () {
+test('a plain admin with only the role default cannot use protection, sees the flag in the users list, and cannot view a protected detail', function () {
     $plainAdmin = User::factory()->admin()->create();
     $protectedAdmin = User::factory()->admin()->create(['is_protected' => true]);
     $target = User::factory()->create();
@@ -60,13 +60,13 @@ test('a plain admin with only the role default cannot use protection, but sees i
     expect($mine->json('permissions')['permissions.manage'])->toBeTrue()
         ->and($mine->json('can_manage_user_protection'))->toBeFalse();
 
-    // Read-only visibility (2026-12-22): users.view staff receive
-    // is_protected in the users list and detail so the UI hides
-    // actions on protected accounts. His own profile (/me) still
-    // omits it, and visibility grants no toggle power (below).
+    // The flag stays visible in the users LIST (2026-12-22) so
+    // the UI hides every button, details included — but the
+    // protected detail itself is refused server-side to anyone
+    // but its owner. His own profile (/me) still omits the flag,
+    // and visibility grants no toggle power (below).
     $this->getJson('/api/me')->assertOk()->assertJsonMissingPath('user.is_protected');
-    $this->getJson("/api/users/{$protectedAdmin->id}")->assertOk()
-        ->assertJsonPath('user.is_protected', true);
+    $this->getJson("/api/users/{$protectedAdmin->id}")->assertForbidden();
     $this->getJson("/api/users/{$plainAdmin->id}")->assertOk()
         ->assertJsonPath('user.is_protected', false);
     $list = $this->getJson('/api/users?per_page=100')->assertOk();

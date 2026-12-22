@@ -91,6 +91,10 @@ class EmployeeController extends Controller
             abort(404);
         }
 
+        // A protected account's employee details are the owner's
+        // alone (2026-12-22), like the user detail.
+        UserProtectionGuard::assertActorCanViewUserId($request->user(), $entity->userId);
+
         return response()->json(['employee' => new EmployeeResource($entity)]);
     }
 

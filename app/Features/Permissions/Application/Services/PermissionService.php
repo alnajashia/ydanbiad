@@ -112,10 +112,11 @@ class PermissionService
      * "everything" default is NOT enough — a newly created admin
      * cannot protect himself or anyone and cannot stop protection
      * until an explicit holder grants him permissions.manage by
-     * name. (Read-only visibility is wider: staff who can view
-     * users/employees see is_protected in those lists and details so
-     * the UI can hide actions on protected accounts; operating
-     * protection stays explicit-grant only.) An explicit
+     * name. (The only wider visibility is the is_protected flag in
+     * the users/employees lists so the UI can hide every action,
+     * details included; the detail endpoints refuse non-owners
+     * server-side, and operating protection stays explicit-grant
+     * only.) An explicit
      * deny removes the grant row's effect entirely (deny wins): a
      * denied admin has no explicit grant and is blocked like anyone
      * else. A non-admin holder of permissions.manage is also not

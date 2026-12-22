@@ -63,7 +63,7 @@ return [
     'shipment_not_awaiting_courier' => 'This shipment is not awaiting a :kind courier assignment.',
     'permissions_manage_admin_only' => 'Only the system admin can grant or revoke the “Manage permissions” permission.',
     'permissions_self_edit_forbidden' => 'You cannot edit your own permissions. Ask the system admin.',
-    'user_protected' => 'This account is protected, so nobody else can edit, activate, suspend, delete it, or change its permissions or password. Only the account owner can modify it.',
+    'user_protected' => 'This account is protected, so nobody else can view its details, edit, activate, suspend, delete it, or change its permissions or password. Only the account owner can view and modify it.',
     'user_protect_admin_only' => 'Only a system admin explicitly granted the permissions-management permission can protect an account or stop its protection; no other user can protect his own or anyone else’s account.',
     'user_unprotect_self_only' => 'Only the account owner himself can remove the protection from this account.',
     'user_protect_target_requires_permissions_manage' => 'This user cannot be protected because he does not hold the “Manage permissions” permission. Grant him the “Manage permissions” permission first, then try protecting his account again.',

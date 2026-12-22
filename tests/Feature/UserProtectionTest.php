@@ -120,21 +120,24 @@ test('split migration mirrors the old combined users.edit grant into users.activ
         ->count())->toBe(1);
 });
 
-test('another admin cannot edit, suspend, delete, re-permission, reset password, or unprotect a protected admin', function () {
+test('another admin cannot view, edit, suspend, delete, re-permission, reset password, or unprotect a protected admin', function () {
     $mainAdmin = User::factory()->admin()->create([
         'full_name' => 'المدير الرئيسي',
         'is_protected' => true,
     ]);
     $otherAdmin = User::factory()->admin()->create();
-    // Even an explicit holder who can SEE the protection cannot
-    // touch the protected account or strip its protection.
+    // Even an explicit permissions.manage holder cannot even VIEW
+    // the protected account's details (2026-12-22: protected from
+    // everything), let alone touch it or strip its protection.
+    // Only the is_protected flag in the list stays visible.
     grantUserPermission($otherAdmin, 'permissions.manage');
     $passwordHash = $mainAdmin->password;
     Sanctum::actingAs($otherAdmin);
 
-    $this->getJson("/api/users/{$mainAdmin->id}")
-        ->assertOk()
-        ->assertJsonPath('user.is_protected', true);
+    $this->getJson("/api/users/{$mainAdmin->id}")->assertForbidden();
+    $this->getJson("/api/admin/users/{$mainAdmin->id}/permissions")->assertForbidden();
+    $list = $this->getJson('/api/users?per_page=100')->assertOk();
+    expect(collect($list->json('data'))->firstWhere('id', $mainAdmin->id)['is_protected'])->toBeTrue();
 
     $this->putJson("/api/users/{$mainAdmin->id}", ['full_name' => 'اسم مخترق'])
         ->assertForbidden();

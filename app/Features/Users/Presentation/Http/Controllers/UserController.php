@@ -76,8 +76,13 @@ class UserController extends Controller
         return response()->json(['user' => new UserResource($user)], 201);
     }
 
-    public function show(User $user): JsonResponse
+    public function show(Request $request, User $user): JsonResponse
     {
+        // A protected account's details are the owner's alone
+        // (2026-12-22): any other caller — admin or not, whatever
+        // permissions he holds — is refused server-side.
+        UserProtectionGuard::assertActorCanView($request->user(), $user);
+
         $entity = $this->userService->find($user->id);
 
         if ($entity === null) {

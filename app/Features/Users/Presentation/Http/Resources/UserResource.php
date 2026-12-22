@@ -43,9 +43,11 @@ class UserResource extends JsonResource
             'role' => $this->role->value,
             // Read-only protection visibility (Ahmed, 2026-12-22):
             // staff who can view users (users.view route middleware)
-            // receive is_protected in the users list and user detail
-            // so the UI hides every action except details on a
-            // protected account. A system admin with an explicit
+            // receive is_protected in the users list so the UI
+            // hides every action — details included — on a
+            // protected account (the detail endpoint itself
+            // refuses non-owners server-side; the owner still
+            // sees his own detail). A system admin with an explicit
             // permissions.manage grant — the only one who may toggle
             // protection — sees it everywhere. Everywhere else
             // (including /me for a non-explicit viewer and

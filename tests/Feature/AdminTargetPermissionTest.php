@@ -115,6 +115,7 @@ test('an explicit deny of the matching permission blocks the action on a non-pro
         ->and($fresh->status->value)->toBe('active')
         ->and($fresh->deleted_at)->toBeNull()
         ->and($profile->fresh())->not->toBeNull();
+
 });
 
 test('a protected admin is blocked from every action by another holder of all the matching permissions', function () {
@@ -132,15 +133,22 @@ test('a protected admin is blocked from every action by another holder of all th
     $phone = $admin->phone;
     Sanctum::actingAs($actor);
 
-    // Read-only visibility: he can see that the account is
-    // protected (so the UI hides the actions) ...
-    $this->getJson("/api/users/{$admin->id}")->assertOk()
-        ->assertJsonPath('user.is_protected', true);
+    // Protected means protected from everything (2026-12-22):
+    // even VIEWING the details is refused server-side on a direct
+    // request, however many permissions he holds — user detail,
+    // employee detail and permissions detail alike. Only the
+    // is_protected flag in the lists stays visible, so the UI can
+    // hide every button, details included.
+    $this->getJson("/api/users/{$admin->id}")->assertForbidden();
+    $this->getJson("/api/employees/{$profile->id}")->assertForbidden();
+    $this->getJson("/api/admin/users/{$admin->id}/permissions")->assertForbidden();
     $employees = $this->getJson('/api/employees?per_page=100')->assertOk();
     $row = collect($employees->json('data'))->firstWhere('user_id', $admin->id);
     expect($row['user']['is_protected'])->toBeTrue();
+    $users = $this->getJson('/api/users?per_page=100')->assertOk();
+    expect(collect($users->json('data'))->firstWhere('id', $admin->id)['is_protected'])->toBeTrue();
 
-    // ... but every mutation is refused, including the protection
+    // Every mutation is refused too, including the protection
     // toggle itself (he is not an explicit-grant system admin).
     $this->putJson("/api/users/{$admin->id}", ['full_name' => 'مخترق'])->assertForbidden();
     $this->putJson("/api/users/{$admin->id}", ['password' => 'hacked12345'])->assertForbidden();
@@ -167,13 +175,21 @@ test('a protected admin is blocked from every action by another holder of all th
         ->and($fresh->phone)->toBe($phone)
         ->and($fresh->deleted_at)->toBeNull()
         ->and($profile->fresh())->not->toBeNull();
+    // The owner himself still sees all of his own details.
+    Sanctum::actingAs($admin->fresh());
+    $this->getJson("/api/users/{$admin->id}")->assertOk()
+        ->assertJsonPath('user.is_protected', true);
+    $this->getJson("/api/employees/{$profile->id}")->assertOk();
+    $this->getJson("/api/admin/users/{$admin->id}/permissions")->assertOk();
 });
 
-test('is_protected is read-only visible to users.view and employees.view staff, and toggle eligibility is unchanged', function () {
+test('is_protected flag is visible in lists to users.view and employees.view staff, details are owner-only, and toggle eligibility is unchanged', function () {
     $protected = User::factory()->admin()->create(['is_protected' => true]);
     $plain = User::factory()->admin()->create();
 
-    // users.view only: list and detail carry the boolean.
+    // users.view only: the LIST carries the boolean (so the UI
+    // hides every button), but the protected detail itself is
+    // refused server-side; a non-protected detail opens normally.
     $viewer = User::factory()->employee()->create();
     atSetOverride($viewer, 'users.view', true);
     Sanctum::actingAs($viewer);
@@ -182,8 +198,15 @@ test('is_protected is read-only visible to users.view and employees.view staff, 
     $rows = collect($list->json('data'))->keyBy('id');
     expect($rows[$protected->id]['is_protected'])->toBeTrue()
         ->and($rows[$plain->id]['is_protected'])->toBeFalse();
+    $this->getJson("/api/users/{$protected->id}")->assertForbidden();
+    $this->getJson("/api/users/{$plain->id}")->assertOk()
+        ->assertJsonPath('user.is_protected', false);
+
+    // The owner sees his own protected detail.
+    Sanctum::actingAs($protected->fresh());
     $this->getJson("/api/users/{$protected->id}")->assertOk()
         ->assertJsonPath('user.is_protected', true);
+    Sanctum::actingAs($viewer);
 
     // Visibility is not power: no toggle, and the eligibility
     // flag the UI uses for the protection control stays false.
@@ -205,4 +228,36 @@ test('is_protected is read-only visible to users.view and employees.view staff, 
     $customer = User::factory()->create();
     Sanctum::actingAs($customer);
     $this->getJson('/api/me')->assertOk()->assertJsonMissingPath('user.is_protected');
+});
+
+test('protection does not freeze its owner: a protected admin with grants works on others normally, deny still applies to him', function () {
+    // Ahmed, 2026-12-22: the protected system admin himself can
+    // edit and do anything on OTHER users when he holds the
+    // explicit إدارة الصلاحيات grant and the other permissions.
+    // Protection only blocks others from him; his own powers over
+    // others follow his grants/denies like anyone else's.
+    $protected = User::factory()->admin()->create(['is_protected' => true]);
+    foreach (['permissions.manage', 'users.view', 'users.edit', 'users.activate'] as $code) {
+        atSetOverride($protected, $code, true);
+    }
+    $other = User::factory()->admin()->create(['full_name' => 'قبل تعديل المحمي']);
+    Sanctum::actingAs($protected->fresh());
+
+    $this->getJson("/api/users/{$other->id}")->assertOk();
+    $this->putJson("/api/users/{$other->id}", ['full_name' => 'بعد تعديل المحمي'])
+        ->assertOk()
+        ->assertJsonPath('user.full_name', 'بعد تعديل المحمي');
+    $this->patchJson("/api/users/{$other->id}/suspend")->assertOk()
+        ->assertJsonPath('user.status', 'suspended');
+    $this->patchJson("/api/users/{$other->id}/activate")->assertOk()
+        ->assertJsonPath('user.status', 'active');
+    $this->getJson("/api/admin/users/{$other->id}/permissions")->assertOk();
+
+    // His explicit deny still binds him like anyone: protection
+    // gives him no bypass over his own denies.
+    atSetOverride($protected, 'users.delete', false);
+    Sanctum::actingAs($protected->fresh());
+    $this->deleteJson("/api/users/{$other->id}")->assertForbidden();
+    expect($other->fresh()->deleted_at)->toBeNull()
+        ->and($protected->fresh()->is_protected)->toBeTrue();
 });
