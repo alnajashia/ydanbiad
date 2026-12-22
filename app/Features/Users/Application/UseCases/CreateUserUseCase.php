@@ -4,6 +4,7 @@ namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\Services\IdentityImageStorage;
+use App\Features\Users\Application\Services\StaffEmployeeProfileSynchronizer;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use Illuminate\Http\UploadedFile;
@@ -22,7 +23,10 @@ class CreateUserUseCase
             $this->storeImage($dto->identityBackImage),
         );
 
-        return $this->users->create($dto->toPersistenceArray());
+        $created = $this->users->create($dto->toPersistenceArray());
+        StaffEmployeeProfileSynchronizer::sync($created);
+
+        return $created;
     }
 
     private function storeImage(UploadedFile|string $image): string

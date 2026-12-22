@@ -4,6 +4,7 @@ namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
 use App\Features\Users\Application\Services\IdentityImageStorage;
+use App\Features\Users\Application\Services\StaffEmployeeProfileSynchronizer;
 use App\Features\Users\Domain\Entities\UserEntity;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use Illuminate\Http\UploadedFile;
@@ -22,7 +23,10 @@ class UpdateUserUseCase
 
         $dto = $dto->withStoredImages($frontImage, $backImage);
 
-        return $this->users->update($userId, $dto->toPersistenceArray());
+        $updated = $this->users->update($userId, $dto->toPersistenceArray());
+        StaffEmployeeProfileSynchronizer::sync($updated);
+
+        return $updated;
     }
 
     private function resolveImage(UploadedFile|string|null $image): ?string

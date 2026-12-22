@@ -31,14 +31,16 @@ class BranchEmployeeAuthorizer
             ? $this->employees->findByUserId($actor->id)
             : null;
 
-        if ($employee === null) {
+        // A manager with no branch yet is restricted to nothing —
+        // never read his null branch as the admin's unrestricted.
+        if ($employee === null || $employee->branchId === null) {
             abort(403, __('errors.unauthorized'));
         }
 
         return $employee->branchId;
     }
 
-    public function authorizeBranch(User $actor, int $branchId): void
+    public function authorizeBranch(User $actor, ?int $branchId): void
     {
         $ownBranchId = $this->ownBranchId($actor);
 

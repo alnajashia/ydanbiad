@@ -9,7 +9,9 @@ final readonly class EmployeeEntity
     public function __construct(
         public ?int $id,
         public int $userId,
-        public int $branchId,
+        // Null until assigned to a branch: a staff account created
+        // by role owns a record before any branch does.
+        public ?int $branchId,
         public int $jobId,
         public ?string $employeeNumber = null,
         public ?DateTimeImmutable $createdAt = null,
