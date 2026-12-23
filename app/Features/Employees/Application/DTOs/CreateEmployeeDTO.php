@@ -6,7 +6,8 @@ final readonly class CreateEmployeeDTO
 {
     public function __construct(
         public int $userId,
-        public int $branchId,
+        // Null for a system admin («مدير نظام» needs no branch).
+        public ?int $branchId,
         public int $jobId,
         public ?string $employeeNumber = null,
     ) {}
@@ -18,7 +19,7 @@ final readonly class CreateEmployeeDTO
     {
         return new self(
             userId: (int) $data['user_id'],
-            branchId: (int) $data['branch_id'],
+            branchId: isset($data['branch_id']) ? (int) $data['branch_id'] : null,
             jobId: (int) $data['job_id'],
             employeeNumber: $data['employee_number'] ?? null,
         );

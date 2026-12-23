@@ -95,10 +95,16 @@ test('a plain admin with only the role default cannot use protection, sees the f
         ->and($protectedAdmin->fresh()->is_protected)->toBeTrue()
         ->and(User::query()->where('is_protected', true)->count())->toBe(1);
 
-    // Ordinary admin work is untouched: he can still edit and
-    // activate/suspend (split permissions preserved). Mutation
-    // responses still omit the field for a non-explicit viewer.
+    // Ordinary admin work is untouched: he can still edit an
+    // EMPLOYEE and activate/suspend (split permissions preserved).
+    // Editing this customer's personal data is refused since
+    // 2026-12-23 (customer privacy), which is a different guard.
+    // Mutation responses still omit the field for a non-explicit
+    // viewer.
     $this->putJson("/api/users/{$target->id}", ['full_name' => 'اسم معدّل'])
+        ->assertForbidden();
+    $employee = User::factory()->employee()->create();
+    $this->putJson("/api/users/{$employee->id}", ['full_name' => 'اسم معدّل'])
         ->assertOk()->assertJsonMissingPath('user.is_protected');
     $this->patchJson("/api/users/{$target->id}/suspend")
         ->assertOk()->assertJsonMissingPath('user.is_protected');

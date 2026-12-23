@@ -54,6 +54,7 @@ function visibilityShipment(array $attributes): Shipment
  *  - atMineDest:  physically at my branch (at_destination_branch, receiver mine)
  *  - districtPickup:   foreign branches, pickup district = my district
  *  - districtReceiver: foreign sender, receiver branch in my district
+ *                      (= my own branch since one branch per district)
  *  - foreign:     nothing to do with my branch or district
  *
  * @return array<string, Shipment>
@@ -63,8 +64,11 @@ function visibilityFixtures(Branch $mine, District $myDistrict): array
     $otherCity = City::query()->create(['name_ar' => 'مدينة أخرى', 'name_en' => 'Other City']);
     $otherDistrict = District::query()->create(['city_id' => $otherCity->id, 'name_ar' => 'مديرية أخرى']);
     $foreignA = visibilityBranch('فرع أجنبي أ', $otherDistrict);
-    $foreignB = visibilityBranch('فرع أجنبي ب', $otherDistrict);
-    $sameDistrict = visibilityBranch('فرع نفس المديرية', $myDistrict);
+    // One branch per district (2026-12-23): every branch gets its
+    // own district, and a receiver branch in my district can only
+    // be my own branch.
+    $foreignBDistrict = District::query()->create(['city_id' => $otherCity->id, 'name_ar' => 'مديرية أجنبية ثانية']);
+    $foreignB = visibilityBranch('فرع أجنبي ب', $foreignBDistrict);
 
     return [
         'ownOnly' => visibilityShipment([
@@ -92,7 +96,7 @@ function visibilityFixtures(Branch $mine, District $myDistrict): array
         ]),
         'districtReceiver' => visibilityShipment([
             'sender_branch_id' => $foreignA->id,
-            'receiver_branch_id' => $sameDistrict->id,
+            'receiver_branch_id' => $mine->id,
             'pickup_district_id' => $otherDistrict->id,
         ]),
         'foreign' => visibilityShipment([
@@ -140,7 +144,7 @@ test('own visibility (the default) shows only sender-or-receiver shipments', fun
     [$mine, $shipments] = visibilityWorld('own');
     Sanctum::actingAs(tripsEmployeeFor($mine));
 
-    assertVisibility($this, $shipments, ['ownOnly', 'atMine', 'atMineDest']);
+    assertVisibility($this, $shipments, ['ownOnly', 'atMine', 'atMineDest', 'districtReceiver']);
 });
 
 test('warehouse visibility shows only shipments physically at my branch', function () {
@@ -208,9 +212,11 @@ test('admin sets branch visibility via PATCH and it is exposed in branch resourc
     Sanctum::actingAs($admin);
 
     // Default own on create, exposed in the resource.
+    $district = District::query()->create(['city_id' => $city->id, 'name_ar' => 'السبعين']);
     $created = $this->postJson('/api/branches', [
         'name' => 'فرع الرؤية',
         'city_id' => $city->id,
+        'district_id' => $district->id,
     ])->assertCreated()
         ->assertJsonPath('branch.shipment_visibility', 'own')
         ->json('branch');

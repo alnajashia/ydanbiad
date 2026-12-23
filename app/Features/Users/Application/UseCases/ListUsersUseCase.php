@@ -3,6 +3,7 @@
 namespace App\Features\Users\Application\UseCases;
 
 use App\Features\Users\Domain\Entities\UserEntity;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Shared\Domain\Pagination\PaginatedResult;
 
@@ -15,8 +16,8 @@ class ListUsersUseCase
     /**
      * @return PaginatedResult<int, UserEntity>
      */
-    public function execute(int $perPage = 15): PaginatedResult
+    public function execute(int $perPage = 15, ?UserRole $role = null, ?string $status = null, ?string $search = null): PaginatedResult
     {
-        return $this->users->paginate($perPage);
+        return $this->users->paginate($perPage, $role, $status, $search);
     }
 }

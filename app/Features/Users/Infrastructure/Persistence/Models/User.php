@@ -66,6 +66,14 @@ class User extends Authenticatable
         return $this->hasOne(Employee::class);
     }
 
+    /** See UserEntity::isPendingCustomerApproval (2026-12-23). */
+    public function isPendingCustomerApproval(): bool
+    {
+        return $this->role === UserRole::Customer
+            && $this->status !== UserStatus::Active
+            && $this->account_verified_at === null;
+    }
+
     /**
      * Get the attributes that should be cast.
      *

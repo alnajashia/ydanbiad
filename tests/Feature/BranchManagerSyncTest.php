@@ -2,6 +2,7 @@
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -13,6 +14,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     $this->admin = User::factory()->admin()->create();
     $this->city = City::create(['name_ar' => 'تعز', 'name_en' => 'Taiz']);
+    $this->district = District::create(['city_id' => $this->city->id, 'name_ar' => 'القاهرة']);
     $this->managerJob = Job::firstOrCreate(['name' => 'مدير فرع']);
     $this->receptionistJob = Job::firstOrCreate(['name' => 'موظف استقبال']);
     Sanctum::actingAs($this->admin);
@@ -24,6 +26,7 @@ test('employee-first assignment: manager job + branch shows in branch list', fun
     $branch = $this->postJson('/api/branches', [
         'name' => 'فرع تعز',
         'city_id' => $this->city->id,
+        'district_id' => $this->district->id,
     ])->assertCreated()->json('branch');
 
     expect($branch['manager_employee_id'])->toBeNull();
@@ -52,6 +55,7 @@ test('branch-first assignment syncs the employee branch and job', function () {
     $branch = $this->postJson('/api/branches', [
         'name' => 'فرع جديد',
         'city_id' => $this->city->id,
+        'district_id' => $this->district->id,
         'manager_employee_id' => $employee->id,
     ])->assertCreated()
         ->assertJsonPath('branch.manager_employee_id', $employee->id)
@@ -79,7 +83,7 @@ test('changing the manager from the employee screen replaces the branch manager'
 });
 
 test('changing the manager from the branch screen syncs both employees', function () {
-    $branch = Branch::create(['name' => 'فرع', 'status' => 'active', 'city_id' => $this->city->id]);
+    $branch = Branch::create(['name' => 'فرع', 'status' => 'active', 'city_id' => $this->city->id, 'district_id' => $this->district->id]);
     $first = Employee::factory()->create(['branch_id' => $branch->id, 'job_id' => $this->managerJob->id]);
     $branch->update(['manager_employee_id' => $first->id]);
     $second = Employee::factory()->create(['branch_id' => $branch->id, 'job_id' => $this->receptionistJob->id]);

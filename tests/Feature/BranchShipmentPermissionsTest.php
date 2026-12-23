@@ -84,8 +84,11 @@ function permWorld(array $viewScopes): array
     $otherCity = City::query()->create(['name_ar' => 'مدينة أخرى', 'name_en' => 'Other City']);
     $otherDistrict = District::query()->create(['city_id' => $otherCity->id, 'name_ar' => 'مديرية أخرى']);
     $foreignA = permBranch('فرع أجنبي أ', $otherDistrict);
-    $foreignB = permBranch('فرع أجنبي ب', $otherDistrict);
-    $sameDistrict = permBranch('فرع نفس المديرية', $district);
+    // One branch per district (2026-12-23): every branch gets its
+    // own district, and a receiver branch in my district can only
+    // be my own branch.
+    $foreignBDistrict = District::query()->create(['city_id' => $otherCity->id, 'name_ar' => 'مديرية أجنبية ثانية']);
+    $foreignB = permBranch('فرع أجنبي ب', $foreignBDistrict);
 
     $shipments = [
         'ownOnly' => permShipment([
@@ -117,7 +120,7 @@ function permWorld(array $viewScopes): array
         ]),
         'districtReceiver' => permShipment([
             'sender_branch_id' => $foreignA->id,
-            'receiver_branch_id' => $sameDistrict->id,
+            'receiver_branch_id' => $mine->id,
             'pickup_city_id' => $otherCity->id,
             'pickup_district_id' => $otherDistrict->id,
         ]),
@@ -174,7 +177,7 @@ test('branch view scope (the default) shows only sender-or-receiver shipments', 
     [$mine, $shipments] = permWorld(['branch']);
     Sanctum::actingAs(tripsEmployeeFor($mine));
 
-    assertPermVisibility($this, $shipments, ['ownOnly', 'atMine', 'atMineDest']);
+    assertPermVisibility($this, $shipments, ['ownOnly', 'atMine', 'atMineDest', 'districtReceiver']);
 });
 
 test('warehouse view scope shows only shipments physically at my branch', function () {
@@ -402,9 +405,11 @@ test('admin sets the matrix via PATCH, defaults exposed, partial merge, all excl
     Sanctum::actingAs($admin);
 
     // Default matrix on create, exposed in the resource.
+    $district = District::query()->create(['city_id' => $city->id, 'name_ar' => 'السبعين']);
     $created = $this->postJson('/api/branches', [
         'name' => 'فرع الصلاحيات',
         'city_id' => $city->id,
+        'district_id' => $district->id,
     ])->assertCreated()
         ->assertJsonPath('branch.shipment_permissions', BranchShipmentPermissions::defaults())
         ->json('branch');

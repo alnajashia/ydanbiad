@@ -8,6 +8,7 @@ use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynch
 use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\DTOs\UpdateUserDTO;
+use App\Features\Users\Application\Services\CustomerPersonalDataGuard;
 use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Application\Services\UserService;
 use App\Features\Users\Domain\Enums\UserRole;
@@ -41,13 +42,30 @@ class UserController extends Controller
     // untouchable by others (UserProtectionGuard), and only the
     // sensitive sub-actions below keep their own guards: creating or
     // promoting an admin, changing a role, and resetting another
-    // user's password or phone.
+    // user's password or phone. One more exception since
+    // 2026-12-23: nobody but the customer himself edits a
+    // CUSTOMER's personal data (privacy — CustomerPersonalDataGuard);
+    // employees (the system admin included) stay editable by
+    // whoever holds the matching permission.
 
     public function index(Request $request): AnonymousResourceCollection
     {
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
 
-        return UserResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->userService->paginate($perPage), $request));
+        // Optional server-side filters so the admin «العملاء» page
+        // lists customers only across every page (role=customer),
+        // with search/status applied before pagination — filtering
+        // one fetched page on the client hid older customers.
+        // Without filters the full account list is unchanged (the
+        // employees page account picker reads it).
+        $role = UserRole::tryFrom((string) $request->input('role', ''));
+        $status = $request->filled('status') ? (string) $request->input('status') : null;
+        $search = $request->filled('search') ? trim((string) $request->input('search')) : null;
+
+        return UserResource::collection(PaginatorAdapter::toLengthAwarePaginator(
+            $this->userService->paginate($perPage, $role, $status, $search),
+            $request,
+        ));
     }
 
     public function store(StoreUserRequest $request): JsonResponse
@@ -159,6 +177,13 @@ class UserController extends Controller
 
             // A protected account can only be modified by its owner.
             UserProtectionGuard::assertActorCanMutate($request->user(), $target);
+
+            // Ahmed (2026-12-23): only the customer himself edits
+            // his personal data — admin, employee and permission
+            // holders alike are refused. Employees stay editable;
+            // a customer's status/role/protection-only change keeps
+            // its own separate permission and is not blocked here.
+            CustomerPersonalDataGuard::assertOnlyCustomerHimself($request->user(), $target, $validated);
 
             // Activation is its own permission now: changing the
             // status through the edit form needs users.activate on

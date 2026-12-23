@@ -3,6 +3,7 @@
 namespace App\Features\Users\Infrastructure\Persistence\Repositories;
 
 use App\Features\Users\Domain\Entities\UserEntity;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Features\Users\Infrastructure\Persistence\Mappers\UserMapper;
@@ -108,9 +109,26 @@ class EloquentUserRepository implements UserRepositoryInterface
     /**
      * @return PaginatedResult<int, UserEntity>
      */
-    public function paginate(int $perPage = 15): PaginatedResult
+    public function paginate(int $perPage = 15, ?UserRole $role = null, ?string $status = null, ?string $search = null): PaginatedResult
     {
-        $paginator = User::query()->with('customer')->latest()->paginate($perPage);
+        $query = User::query()->with('customer')->latest();
+
+        if ($role !== null) {
+            $query->where('role', $role->value);
+        }
+
+        if ($status !== null && $status !== '') {
+            $query->where('status', $status);
+        }
+
+        if ($search !== null && $search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('full_name', 'like', '%'.$search.'%')
+                    ->orWhere('phone', 'like', '%'.$search.'%');
+            });
+        }
+
+        $paginator = $query->paginate($perPage);
 
         $paginator->setCollection(
             $paginator->getCollection()->map(fn (User $model): UserEntity => UserMapper::toEntity($model)),

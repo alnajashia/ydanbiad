@@ -27,7 +27,9 @@ test('an authenticated customer can view and update their profile', function () 
     $this->seed(YemenGovernoratesSeeder::class);
     $this->seed(YemenDistrictsSeeder::class);
 
-    $user = User::factory()->create();
+    // Residence city/district are the customer's to edit only
+    // before account confirmation (2026-12-23); after it they lock.
+    $user = User::factory()->suspended()->create(['account_verified_at' => null]);
     Sanctum::actingAs($user);
 
     $this->getJson('/api/customer/profile')

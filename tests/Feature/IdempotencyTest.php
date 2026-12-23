@@ -2,6 +2,7 @@
 
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\City;
+use App\Features\Customers\Infrastructure\Persistence\Models\District;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Trips\Infrastructure\Persistence\Models\Trip;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
@@ -145,7 +146,8 @@ test('a double-submitted trip creation returns the same trip', function () {
 test('branch creation with an idempotency key replays instead of failing on the unique name', function () {
     Sanctum::actingAs(User::factory()->admin()->create());
     $city = City::query()->create(['name_ar' => 'صنعاء', 'name_en' => 'Sanaa']);
-    $payload = ['name' => 'فرع حدة', 'city_id' => $city->id];
+    $district = District::query()->create(['city_id' => $city->id, 'name_ar' => 'السبعين']);
+    $payload = ['name' => 'فرع حدة', 'city_id' => $city->id, 'district_id' => $district->id];
     $headers = ['Idempotency-Key' => 'branch-create-0001'];
 
     $first = $this->postJson('/api/branches', $payload, $headers)

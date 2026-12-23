@@ -77,12 +77,29 @@ class EloquentEmployeeRepository implements EmployeeRepositoryInterface
     /**
      * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function paginate(int $perPage = 15, ?int $branchId = null): PaginatedResult
+    public function paginate(int $perPage = 15, ?int $branchId = null, ?string $search = null, ?int $jobId = null): PaginatedResult
     {
         $query = Employee::query()->with(['job', 'user', 'branch'])->latest();
 
         if ($branchId !== null) {
             $query->where('branch_id', $branchId);
+        }
+
+        // Server-side job filter + search (name / phone / job title)
+        // applied before pagination, so counts (meta.total) and every
+        // page agree — a «مدير نظام» is findable and filterable by
+        // his job like any other employee (2026-12-23).
+        if ($jobId !== null) {
+            $query->where('job_id', $jobId);
+        }
+
+        if ($search !== null && trim($search) !== '') {
+            $term = '%'.trim($search).'%';
+            $query->where(function ($q) use ($term): void {
+                $q->whereHas('user', fn ($u) => $u->where('full_name', 'like', $term)
+                    ->orWhere('phone', 'like', $term))
+                    ->orWhereHas('job', fn ($j) => $j->where('name', 'like', $term));
+            });
         }
 
         $paginator = $query->paginate($perPage);

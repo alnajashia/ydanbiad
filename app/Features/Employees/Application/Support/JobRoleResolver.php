@@ -4,6 +4,7 @@ namespace App\Features\Employees\Application\Support;
 
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
+use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 
@@ -26,7 +27,11 @@ final class JobRoleResolver
      *
      * @var array<string, UserRole>
      */
+    /** The system admin's own job (Ahmed, 2026-12-23: «مدير النظام يعتبر احد الموظفين»). */
+    public const ADMIN_JOB_NAME = 'مدير نظام';
+
     private const ROLE_BY_JOB = [
+        'مدير نظام' => UserRole::Admin,
         'مدير فرع' => UserRole::BranchManager,
         'امين مخزن' => UserRole::WarehouseKeeper,
         'موصل' => UserRole::Courier,
@@ -35,7 +40,15 @@ final class JobRoleResolver
         'سائق' => UserRole::Driver,
     ];
 
-    /** Roles whose kind is decided by the employee job. */
+    /**
+     * Roles whose kind is decided by the employee job AND who must
+     * belong to a branch to log in. Admin is deliberately NOT here
+     * (Ahmed, 2026-12-23): he is an employee with a «مدير نظام»
+     * record and branch_id = null, and adding him would break both
+     * branchless login (staffWithoutBranch) and job→role sync
+     * (syncUserRoleFromJob could demote him). His profile is covered
+     * by PROFILE_ROLES below instead.
+     */
     public const STAFF_ROLES = [
         UserRole::Employee,
         UserRole::BranchManager,
@@ -43,6 +56,21 @@ final class JobRoleResolver
         UserRole::Courier,
         UserRole::Driver,
     ];
+
+    /** Roles that own an employee record: staff plus the system admin. */
+    public const PROFILE_ROLES = [
+        UserRole::Admin,
+        UserRole::Employee,
+        UserRole::BranchManager,
+        UserRole::WarehouseKeeper,
+        UserRole::Courier,
+        UserRole::Driver,
+    ];
+
+    public static function isAdminJobName(?string $jobName): bool
+    {
+        return self::normalize($jobName) === self::normalize(self::ADMIN_JOB_NAME);
+    }
 
     /**
      * Every system employee except the admin must belong to a branch
@@ -91,6 +119,7 @@ final class JobRoleResolver
     public static function canonicalJobNameForRole(UserRole $role): ?string
     {
         return match ($role) {
+            UserRole::Admin => self::ADMIN_JOB_NAME,
             UserRole::BranchManager => 'مدير فرع',
             UserRole::WarehouseKeeper => 'أمين مخزن',
             UserRole::Courier => 'موصل',
@@ -104,12 +133,13 @@ final class JobRoleResolver
      * Every staff account owns an employee record — the employees
      * list and every assignment picker read records, not accounts.
      * Creates the missing record (job from the role, no branch yet:
-     * staff without a branch still cannot log in until assigned).
-     * Admins and customers never get one. Idempotent.
+     * staff without a branch still cannot log in until assigned;
+     * the admin needs no branch). Customers never get one.
+     * Idempotent.
      */
     public static function ensureEmployeeProfile(User $user): ?Employee
     {
-        if (! in_array($user->role, self::STAFF_ROLES, true)) {
+        if (! in_array($user->role, self::PROFILE_ROLES, true)) {
             return null;
         }
 
@@ -134,6 +164,20 @@ final class JobRoleResolver
      */
     public static function syncEmployeeJobToRole(User $user): ?Employee
     {
+        // Changed to a customer: he leaves the employees list — the
+        // record is deleted (a branch he managed promotes a
+        // successor), never left behind for a customer account.
+        if ($user->role === UserRole::Customer) {
+            $existing = Employee::query()->where('user_id', $user->id)->first();
+            if ($existing !== null) {
+                $employeeId = (int) $existing->id;
+                $existing->delete();
+                BranchManagerSynchronizer::syncFromEmployeeDeleted($employeeId);
+            }
+
+            return null;
+        }
+
         $employee = self::ensureEmployeeProfile($user);
         if ($employee === null) {
             return null;
@@ -169,7 +213,7 @@ final class JobRoleResolver
 
     /**
      * Make the account role follow the employee's current job.
-     * Admins and customers are never touched. Returns the role the
+     * Admins and customers are never touched (admin not in STAFF_ROLES). Returns the role the
      * account holds afterwards.
      */
     public static function syncUserRoleFromJob(User $user): UserRole
@@ -188,6 +232,15 @@ final class JobRoleResolver
         }
 
         $role = self::roleForJobName($jobName);
+
+        // The «مدير نظام» job never promotes by itself: becoming a
+        // system admin stays reserved to the full-admin-guarded
+        // paths, which set the role explicitly. (Admins themselves
+        // returned above — a job edit cannot demote them either;
+        // demotion goes through the guarded role-change paths.)
+        if ($role === UserRole::Admin) {
+            return $user->role;
+        }
 
         if ($user->role !== $role) {
             $user->update(['role' => $role]);

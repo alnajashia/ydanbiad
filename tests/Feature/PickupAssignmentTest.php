@@ -29,8 +29,11 @@ function pickupWorld(): array
     $aden = City::create(['name_ar' => 'عدن', 'name_en' => 'Aden']);
     $adenDistrict = District::create(['city_id' => $aden->id, 'name_ar' => 'المنصورة']);
 
-    $branchA = Branch::create(['name' => 'فرع القاهرة أ', 'status' => 'active', 'city_id' => $taiz->id, 'district_id' => $qahirah->id]);
-    $branchB = Branch::create(['name' => 'فرع القاهرة ب', 'status' => 'active', 'city_id' => $taiz->id, 'district_id' => $qahirah->id]);
+    // One branch per district (2026-12-23): branch B sits in
+    // another Taiz district, not القاهرة with branch A.
+    $mudhaffar = District::create(['city_id' => $taiz->id, 'name_ar' => 'المظفر']);
+    $branchA = Branch::create(['name' => 'فرع القاهرة', 'status' => 'active', 'city_id' => $taiz->id, 'district_id' => $qahirah->id]);
+    $branchB = Branch::create(['name' => 'فرع المظفر', 'status' => 'active', 'city_id' => $taiz->id, 'district_id' => $mudhaffar->id]);
     $receiver = Branch::create(['name' => 'فرع عدن', 'status' => 'active', 'city_id' => $aden->id, 'district_id' => $adenDistrict->id]);
 
     ShippingPrice::create([
@@ -216,14 +219,18 @@ test('queue shows the shipment to district branches and first claim wins with co
     $created = $this->postJson('/api/customer/shipments', pickupPayload($world))
         ->assertCreated()->json('shipment');
 
-    // Both القاهرة branches see it; sender details are included.
-    foreach (['branchA', 'branchB'] as $key) {
-        Sanctum::actingAs(pickupManager($world[$key]));
-        $queue = $this->getJson('/api/branch/pickup-queue')->assertOk()->json('shipments');
-        expect(collect($queue)->pluck('id'))->toContain($created['id'])
-            ->and($queue[0]['sender_phone'])->toBe('777000111')
-            ->and($queue[0]['tracking_number'])->toBe($created['tracking_number']);
-    }
+    // The القاهرة branch (the pickup district's one branch) sees
+    // it with sender details; the المظفر branch in the same city
+    // does not, because the pickup district has its own branch.
+    Sanctum::actingAs(pickupManager($world['branchA']));
+    $queue = $this->getJson('/api/branch/pickup-queue')->assertOk()->json('shipments');
+    expect(collect($queue)->pluck('id'))->toContain($created['id'])
+        ->and($queue[0]['sender_phone'])->toBe('777000111')
+        ->and($queue[0]['tracking_number'])->toBe($created['tracking_number']);
+
+    Sanctum::actingAs(pickupManager($world['branchB']));
+    $queue = $this->getJson('/api/branch/pickup-queue')->assertOk()->json('shipments');
+    expect(collect($queue)->pluck('id'))->not->toContain($created['id']);
 
     $courier = User::factory()->courier()->create(['phone' => '777222333']);
     Sanctum::actingAs(pickupManager($world['branchA']));
@@ -252,9 +259,11 @@ test('queue shows the shipment to district branches and first claim wins with co
     expect(collect($queue)->pluck('id'))->not->toContain($created['id']);
 
     $otherCourier = User::factory()->courier()->create();
+    // The other-district branch cannot claim it at all now that the
+    // pickup district has its one branch and it already claimed.
     $this->postJson("/api/shipments/{$created['id']}/assign-pickup-courier", [
         'user_id' => $otherCourier->id,
-    ])->assertStatus(409);
+    ])->assertForbidden();
 });
 
 test('queue falls back to city branches when the pickup district has no branch', function () {

@@ -143,9 +143,12 @@ test('an authenticated admin can manage users and customers', function () {
     $this->getJson("/api/users/{$created['id']}")->assertOk()
         ->assertJsonPath('user.phone', '777999888');
 
+    // Ahmed (2026-12-23): a system admin must not edit a
+    // customer's personal data (privacy) — creation above stays
+    // allowed, editing the name is refused.
     $this->putJson("/api/users/{$created['id']}", [
         'full_name' => 'Updated Name',
-    ])->assertOk()->assertJsonPath('user.full_name', 'Updated Name');
+    ])->assertForbidden();
 
     $customer = $this->postJson('/api/customers', [
         'user_id' => $created['id'],
