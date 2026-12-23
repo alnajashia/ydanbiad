@@ -62,6 +62,7 @@ test('branch creation defaults to active status and warns when no delivery price
     $this->postJson('/api/branches', [
         'name' => 'فرع افتراضي',
         'city_id' => $this->city->id,
+        'district_id' => $this->district->id,
     ])->assertCreated()
         ->assertJsonPath('branch.status', 'active')
         ->assertJsonPath('warning', 'لا يوجد سعر توصيل داخل المدينة لهذه المديرية أو المدينة، وسيُعتمد سعر التوصيل صفراً حتى يتم إدخاله.');

@@ -259,9 +259,14 @@ test('courier price preview prices the weighed shipment before the code, without
     // weighs 1.10kg and shows the sender the price BEFORE the
     // pickup code — this must never read 0.
     $world = preReceiptWorld();
+    // One branch per district (2026-12-23): the Taiz receiver sits
+    // in its own district, not القاهرة with branch A.
+    $taizReceiverDistrict = District::create([
+        'city_id' => $world['taiz']->id, 'name_ar' => 'المظفر',
+    ]);
     $taizReceiver = Branch::create([
         'name' => 'فرع تعز المدينة للتسليم', 'status' => 'active',
-        'city_id' => $world['taiz']->id, 'district_id' => $world['qahirah']->id,
+        'city_id' => $world['taiz']->id, 'district_id' => $taizReceiverDistrict->id,
     ]);
     Sanctum::actingAs(User::factory()->create());
     $created = $this->postJson('/api/customer/shipments', preReceiptPayload($world, [
@@ -318,9 +323,14 @@ test('a zero price_per_kg row falls back to the default rate instead of totallin
         'destination_city_id' => $world['taiz']->id,
         'price_per_kg' => 0,
     ]);
+    // One branch per district (2026-12-23): the Taiz receiver sits
+    // in its own district, not القاهرة with branch A.
+    $taizReceiverDistrict = District::create([
+        'city_id' => $world['taiz']->id, 'name_ar' => 'المظفر',
+    ]);
     $taizReceiver = Branch::create([
         'name' => 'فرع تعز المدينة للتسليم', 'status' => 'active',
-        'city_id' => $world['taiz']->id, 'district_id' => $world['qahirah']->id,
+        'city_id' => $world['taiz']->id, 'district_id' => $taizReceiverDistrict->id,
     ]);
     Sanctum::actingAs(User::factory()->create());
     $created = $this->postJson('/api/customer/shipments', preReceiptPayload($world, [

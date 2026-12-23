@@ -3,6 +3,7 @@
 namespace App\Features\Users\Domain\Repositories;
 
 use App\Features\Users\Domain\Entities\UserEntity;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\ValueObjects\PhoneNumber;
 use App\Shared\Domain\Pagination\PaginatedResult;
 
@@ -33,7 +34,7 @@ interface UserRepositoryInterface
     /**
      * @return PaginatedResult<int, UserEntity>
      */
-    public function paginate(int $perPage = 15): PaginatedResult;
+    public function paginate(int $perPage = 15, ?UserRole $role = null, ?string $status = null, ?string $search = null): PaginatedResult;
 
     /**
      * Issue a Sanctum access token for the user.

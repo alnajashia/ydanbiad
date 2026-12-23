@@ -47,10 +47,30 @@ final readonly class UserEntity
     }
 
     /**
-     * Only an active account may authenticate or use the API.
+     * A customer still awaiting the system admin's approval
+     * (registered, not yet activated): status not active and never
+     * verified. Ahmed (2026-12-23): «قبل ان يوافق مدير النظام على
+     * حساب العميل فان العميل يستطيع تعديل حسابه كيفما شاء» — he may
+     * log in and edit his OWN data, and nothing else (the account
+     * middleware allows only his self-service routes; shipments
+     * stay blocked until approval). Activation stamps
+     * account_verified_at, so a customer suspended AFTER approval
+     * is not pending and stays fully blocked.
+     */
+    public function isPendingCustomerApproval(): bool
+    {
+        return $this->role === UserRole::Customer
+            && ! $this->isActive()
+            && $this->accountVerifiedAt === null;
+    }
+
+    /**
+     * Only an active account may authenticate or use the API —
+     * except a pending-approval customer, whose session is limited
+     * to editing his own data by the account middleware.
      */
     public function canAuthenticate(): bool
     {
-        return $this->isActive();
+        return $this->isActive() || $this->isPendingCustomerApproval();
     }
 }

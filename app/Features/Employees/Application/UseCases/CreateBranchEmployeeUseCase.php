@@ -8,6 +8,7 @@ use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
 use App\Features\Locations\Infrastructure\Persistence\Support\BranchManagerSynchronizer;
+use App\Features\Permissions\Application\Services\PermissionService;
 use App\Features\Users\Application\DTOs\CreateUserDTO;
 use App\Features\Users\Application\UseCases\CreateUserUseCase;
 use App\Features\Users\Domain\Entities\UserEntity;
@@ -27,6 +28,10 @@ use Illuminate\Validation\ValidationException;
  * by role, always agree with the employees list; the
  * «مدير فرع» job is refused — only the system admin appoints branch
  * managers, and customers are never created from the branch console.
+ * The «مدير نظام» job (Ahmed, 2026-12-23: the system admin is one of
+ * the employees) creates an admin account and is reserved to a FULL
+ * admin — the same guard as creating an admin from the users page;
+ * a branch manager can never create one. His branch may stay null.
  */
 class CreateBranchEmployeeUseCase
 {
@@ -36,6 +41,7 @@ class CreateBranchEmployeeUseCase
         private readonly BranchEmployeeAuthorizer $authorizer,
         private readonly CreateUserUseCase $createUser,
         private readonly CreateEmployeeUseCase $createEmployee,
+        private readonly PermissionService $permissions,
     ) {}
 
     /**
@@ -44,6 +50,24 @@ class CreateBranchEmployeeUseCase
      */
     public function execute(User $actor, array $data, bool $allowManagerJob = false): array
     {
+        $job = isset($data['job_id'])
+            ? Job::query()->findOrFail((int) $data['job_id'])
+            : Job::query()->where('name', $data['job_name'])->firstOrFail();
+
+        $isSystemAdminJob = JobRoleResolver::isAdminJobName($job->name);
+
+        // Creating a system admin from the employees page obeys the
+        // exact guard of POST /users role=admin: full admin only.
+        if ($isSystemAdminJob && ! $this->permissions->isFullAdmin($actor)) {
+            abort(403, __('errors.admin_account_manage_only'));
+        }
+
+        if (! $allowManagerJob && $job->name === BranchManagerSynchronizer::MANAGER_JOB_NAME) {
+            throw ValidationException::withMessages([
+                'job_id' => 'لا يمكن لمدير الفرع إنشاء مدير فرع آخر؛ تعيين مديري الفروع من صلاحيات مدير النظام.',
+            ]);
+        }
+
         $ownBranchId = $this->authorizer->ownBranchId($actor);
 
         $requestedBranchId = isset($data['branch_id']) ? (int) $data['branch_id'] : null;
@@ -54,19 +78,10 @@ class CreateBranchEmployeeUseCase
 
         $branchId = $ownBranchId ?? $requestedBranchId;
 
-        if ($branchId === null) {
+        // A system admin needs no branch; everyone else does.
+        if ($branchId === null && ! $isSystemAdminJob) {
             throw ValidationException::withMessages([
                 'branch_id' => 'حدد الفرع الذي سيعمل فيه الموظف.',
-            ]);
-        }
-
-        $job = isset($data['job_id'])
-            ? Job::query()->findOrFail((int) $data['job_id'])
-            : Job::query()->where('name', $data['job_name'])->firstOrFail();
-
-        if (! $allowManagerJob && $job->name === BranchManagerSynchronizer::MANAGER_JOB_NAME) {
-            throw ValidationException::withMessages([
-                'job_id' => 'لا يمكن لمدير الفرع إنشاء مدير فرع آخر؛ تعيين مديري الفروع من صلاحيات مدير النظام.',
             ]);
         }
 

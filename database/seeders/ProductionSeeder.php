@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Permissions\Domain\PermissionCatalog;
 use App\Features\Users\Domain\Enums\Gender;
 use App\Features\Users\Domain\Enums\IdentityType;
@@ -48,6 +49,13 @@ class ProductionSeeder extends Seeder
                     'account_verified_at' => now(),
                 ],
             );
+
+            // The system admin is one of the employees (2026-12-23):
+            // his «مدير نظام» record exists from the first boot, with
+            // no branch. Idempotent for an already-seeded admin too.
+            if (Schema::hasTable('employees') && Schema::hasTable('jobs')) {
+                JobRoleResolver::ensureEmployeeProfile($admin);
+            }
 
             // Account protection requires an explicit
             // permissions.manage grant, not just the admin role.

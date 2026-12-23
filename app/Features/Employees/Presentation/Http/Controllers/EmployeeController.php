@@ -40,8 +40,10 @@ class EmployeeController extends Controller
     {
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $branchId = $request->integer('branch_id') ?: null;
+        $jobId = $request->integer('job_id') ?: null;
+        $search = $request->filled('search') ? trim((string) $request->input('search')) : null;
 
-        return EmployeeResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->employeeService->paginate($request->user(), $perPage, $branchId), $request));
+        return EmployeeResource::collection(PaginatorAdapter::toLengthAwarePaginator($this->employeeService->paginate($request->user(), $perPage, $branchId, $search, $jobId), $request));
     }
 
     public function store(StoreEmployeeRequest $request): JsonResponse

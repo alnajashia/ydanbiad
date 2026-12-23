@@ -23,7 +23,9 @@ function grantUserPermission(User $user, string $code, bool $granted = true): vo
 test('users.edit alone can edit but cannot activate, suspend, or change status', function () {
     $actor = User::factory()->employee()->create();
     grantUserPermission($actor, 'users.edit');
-    $target = User::factory()->suspended()->create();
+    // An employee target: a customer may be edited by nobody but
+    // himself, and only before confirmation (2026-12-23).
+    $target = User::factory()->employee()->suspended()->create();
     Sanctum::actingAs($actor);
 
     $this->putJson("/api/users/{$target->id}", ['full_name' => 'اسم معدّل'])

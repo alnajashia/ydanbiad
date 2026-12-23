@@ -52,7 +52,7 @@ test('a branch manager created from the users page gets an employee record and a
     expect($names)->toContain('777111222');
 });
 
-test('every staff role created from the users page gets its job record, customers and admins get none', function (string $role, ?string $jobName) {
+test('every staff role and the system admin created from the users page gets its job record, customers get none', function (string $role, ?string $jobName) {
     Storage::fake('public');
     Sanctum::actingAs(User::factory()->admin()->create());
 
@@ -72,7 +72,7 @@ test('every staff role created from the users page gets its job record, customer
     ['driver', 'سائق'],
     ['employee', 'موظف'],
     ['customer', null],
-    ['admin', null],
+    ['admin', 'مدير نظام'],
 ]);
 
 test('promoting an account to branch manager moves his employee job, demoting moves it back', function () {
@@ -120,5 +120,7 @@ test('the healing migration creates records for orphan staff accounts only', fun
         ->and(Employee::query()->where('user_id', $manager->id)->count())->toBe(1)
         ->and(str_replace('ّ', '', (string) Employee::query()->where('user_id', $courier->id)->first()?->job?->name))->toBe('موصل')
         ->and(Employee::query()->where('user_id', $customer->id)->exists())->toBeFalse()
+        // The 2026-12-22 staff migration alone does not heal admins;
+        // the 2026-12-23 admin migration below does.
         ->and(Employee::query()->where('user_id', $admin->id)->exists())->toBeFalse();
 });

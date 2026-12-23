@@ -31,10 +31,14 @@ final class PermissionCatalog
             'shipments.assign_courier' => ['label' => 'إسناد الشحنات إلى الموصلين', 'group' => 'الشحنات'],
             'shipments.custody' => ['label' => 'استلام الشحنات في الفرع', 'group' => 'الشحنات'],
             'shipments.deliver' => ['label' => 'تأكيد التسليم للمستلم', 'group' => 'الشحنات'],
-            // Users & employees
-            'users.view' => ['label' => 'عرض المستخدمين', 'group' => 'المستخدمون'],
-            'users.create' => ['label' => 'إنشاء المستخدمين', 'group' => 'المستخدمون'],
-            'users.edit' => ['label' => 'تعديل المستخدمين', 'group' => 'المستخدمون'],
+            // Accounts (customers page + employee/admin accounts) & employees.
+            // Labels say «الحسابات» since 2026-12-23: the admin page
+            // is «العملاء», but these codes also govern employee and
+            // admin accounts, so «العملاء» alone would mislabel them.
+            // Codes are unchanged.
+            'users.view' => ['label' => 'عرض الحسابات', 'group' => 'الحسابات والموظفون'],
+            'users.create' => ['label' => 'إنشاء الحسابات', 'group' => 'الحسابات والموظفون'],
+            'users.edit' => ['label' => 'تعديل الحسابات', 'group' => 'الحسابات والموظفون'],
             // Split from users.edit (2026-12-21): activating /
             // suspending an account is its own permission, so an
             // employee may be allowed to edit users without being
@@ -42,13 +46,13 @@ final class PermissionCatalog
             // The migration backfills users.activate for everyone
             // who held the old combined users.edit, so nobody's
             // access changes until an admin separates them.
-            'users.activate' => ['label' => 'تفعيل المستخدمين وإيقافهم', 'group' => 'المستخدمون'],
-            'users.delete' => ['label' => 'حذف المستخدمين', 'group' => 'المستخدمون'],
-            'employees.view' => ['label' => 'عرض الموظفين', 'group' => 'المستخدمون'],
-            'employees.create' => ['label' => 'إنشاء الموظفين', 'group' => 'المستخدمون'],
-            'employees.edit' => ['label' => 'تعديل الموظفين', 'group' => 'المستخدمون'],
-            'employees.delete' => ['label' => 'حذف الموظفين', 'group' => 'المستخدمون'],
-            'jobs.manage' => ['label' => 'إدارة الوظائف', 'group' => 'المستخدمون'],
+            'users.activate' => ['label' => 'تفعيل الحسابات وإيقافها', 'group' => 'الحسابات والموظفون'],
+            'users.delete' => ['label' => 'حذف الحسابات', 'group' => 'الحسابات والموظفون'],
+            'employees.view' => ['label' => 'عرض الموظفين', 'group' => 'الحسابات والموظفون'],
+            'employees.create' => ['label' => 'إنشاء الموظفين', 'group' => 'الحسابات والموظفون'],
+            'employees.edit' => ['label' => 'تعديل الموظفين', 'group' => 'الحسابات والموظفون'],
+            'employees.delete' => ['label' => 'حذف الموظفين', 'group' => 'الحسابات والموظفون'],
+            'jobs.manage' => ['label' => 'إدارة الوظائف', 'group' => 'الحسابات والموظفون'],
             // Locations & pricing
             'branches.view' => ['label' => 'عرض الفروع', 'group' => 'الفروع والمواقع'],
             'branches.manage' => ['label' => 'إدارة الفروع', 'group' => 'الفروع والمواقع'],

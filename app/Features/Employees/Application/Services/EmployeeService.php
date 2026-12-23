@@ -5,12 +5,16 @@ namespace App\Features\Employees\Application\Services;
 use App\Features\Employees\Application\DTOs\CreateEmployeeDTO;
 use App\Features\Employees\Application\DTOs\UpdateEmployeeDTO;
 use App\Features\Employees\Application\Support\BranchEmployeeAuthorizer;
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Employees\Application\UseCases\CreateEmployeeUseCase;
 use App\Features\Employees\Application\UseCases\DeleteEmployeeUseCase;
 use App\Features\Employees\Application\UseCases\GetEmployeeUseCase;
 use App\Features\Employees\Application\UseCases\ListEmployeesUseCase;
 use App\Features\Employees\Application\UseCases\UpdateEmployeeUseCase;
 use App\Features\Employees\Domain\Entities\EmployeeEntity;
+use App\Features\Employees\Infrastructure\Persistence\Models\Job;
+use App\Features\Permissions\Application\Services\PermissionService;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Shared\Domain\Pagination\PaginatedResult;
 
@@ -29,16 +33,17 @@ class EmployeeService
         private readonly UpdateEmployeeUseCase $updateEmployee,
         private readonly DeleteEmployeeUseCase $deleteEmployee,
         private readonly BranchEmployeeAuthorizer $authorizer,
+        private readonly PermissionService $permissions,
     ) {}
 
     /**
      * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function paginate(User $actor, int $perPage = 15, ?int $branchId = null): PaginatedResult
+    public function paginate(User $actor, int $perPage = 15, ?int $branchId = null, ?string $search = null, ?int $jobId = null): PaginatedResult
     {
         $ownBranchId = $this->authorizer->ownBranchId($actor);
 
-        return $this->listEmployees->execute($perPage, $ownBranchId ?? $branchId);
+        return $this->listEmployees->execute($perPage, $ownBranchId ?? $branchId, $search, $jobId);
     }
 
     /**
@@ -67,6 +72,21 @@ class EmployeeService
 
     public function create(User $actor, CreateEmployeeDTO $dto): EmployeeEntity
     {
+        $target = User::query()->find($dto->userId);
+        $jobName = Job::query()->whereKey($dto->jobId)->value('name');
+
+        // A customer account is never turned into an employee here:
+        // converting him is a role change (permissions.manage, users
+        // page), not an employee-profile attach.
+        abort_if($target?->role === UserRole::Customer, 403, __('errors.unauthorized'));
+
+        // Attaching the «مدير نظام» job makes the account a system
+        // admin — full admin only, like every admin-creation path.
+        if (JobRoleResolver::isAdminJobName(is_string($jobName) ? $jobName : null)
+            && ! $this->permissions->isFullAdmin($actor)) {
+            abort(403, __('errors.admin_account_manage_only'));
+        }
+
         $ownBranchId = $this->authorizer->ownBranchId($actor);
 
         if ($ownBranchId !== null) {
@@ -78,7 +98,14 @@ class EmployeeService
             );
         }
 
-        return $this->createEmployee->execute($dto);
+        $employee = $this->createEmployee->execute($dto);
+
+        if (JobRoleResolver::isAdminJobName(is_string($jobName) ? $jobName : null)
+            && $target !== null && $target->role !== UserRole::Admin) {
+            $target->forceFill(['role' => UserRole::Admin])->save();
+        }
+
+        return $employee;
     }
 
     public function update(User $actor, int $employeeId, UpdateEmployeeDTO $dto): EmployeeEntity
@@ -95,7 +122,41 @@ class EmployeeService
             abort(403, __('errors.unauthorized'));
         }
 
-        return $this->updateEmployee->execute($employeeId, $dto);
+        // A job change into/out of «مدير نظام» is a role change
+        // into/out of system admin and obeys the same guards as the
+        // users page: into admin = full admin only; out of admin =
+        // إدارة الصلاحيات holder, never on oneself.
+        $target = $existing !== null ? User::query()->find($existing->userId) : null;
+        $newJobName = $dto->jobId !== null ? Job::query()->whereKey($dto->jobId)->value('name') : null;
+        $jobChanged = $dto->jobId !== null && $existing !== null
+            && (int) $dto->jobId !== (int) $existing->jobId;
+        $toAdminJob = $jobChanged
+            && JobRoleResolver::isAdminJobName(is_string($newJobName) ? $newJobName : null);
+        $fromAdmin = $jobChanged && $target?->role === UserRole::Admin && ! $toAdminJob;
+
+        if ($toAdminJob && $target?->role !== UserRole::Admin
+            && ! $this->permissions->isFullAdmin($actor)) {
+            abort(403, __('errors.admin_account_manage_only'));
+        }
+
+        if ($fromAdmin
+            && ((int) $actor->id === (int) $target->id
+                || ! $this->permissions->has($actor, 'permissions.manage'))) {
+            abort(403, __('errors.admin_account_manage_only'));
+        }
+
+        $updated = $this->updateEmployee->execute($employeeId, $dto);
+
+        if ($target !== null && $toAdminJob && $target->role !== UserRole::Admin) {
+            $target->forceFill(['role' => UserRole::Admin])->save();
+        } elseif ($target !== null && $fromAdmin) {
+            // UpdateEmployeeUseCase could not demote an admin (job
+            // sync never touches admins); the guarded demotion here
+            // moves the role to the new job's role.
+            $target->forceFill(['role' => JobRoleResolver::roleForJobName(is_string($newJobName) ? $newJobName : null)])->save();
+        }
+
+        return $updated;
     }
 
     public function delete(int $employeeId): bool

@@ -386,7 +386,9 @@ test('a denied admin cannot create or promote an admin, reset credentials, or pr
 
     // The non-protected main admin's employee profile follows the
     // same rule: employees.edit/delete he still holds decide.
-    $this->putJson("/api/employees/{$mainProfile->id}", ['job_id' => $mainProfile->job_id])->assertOk();
+    // His profile job is «مدير نظام» now (2026-12-23); editing it
+    // with that same job is an ordinary employees.edit action.
+    $this->putJson("/api/employees/{$mainProfile->id}", ['job_id' => $mainProfile->fresh()->job_id])->assertOk();
     $this->deleteJson("/api/employees/{$mainProfile->id}")->assertOk();
 
     // A normal full admin can still do all of these.

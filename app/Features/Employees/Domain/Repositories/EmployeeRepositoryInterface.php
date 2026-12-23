@@ -26,7 +26,7 @@ interface EmployeeRepositoryInterface
     /**
      * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function paginate(int $perPage = 15, ?int $branchId = null): PaginatedResult;
+    public function paginate(int $perPage = 15, ?int $branchId = null, ?string $search = null, ?int $jobId = null): PaginatedResult;
 
     /**
      * @return list<EmployeeEntity>

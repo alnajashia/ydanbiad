@@ -12,8 +12,11 @@ use App\Features\Users\Application\UseCases\GetUserUseCase;
 use App\Features\Users\Application\UseCases\ListUsersUseCase;
 use App\Features\Users\Application\UseCases\UpdateUserUseCase;
 use App\Features\Users\Domain\Entities\UserEntity;
+use App\Features\Users\Domain\Enums\UserRole;
 use App\Features\Users\Domain\Enums\UserStatus;
+use App\Features\Users\Infrastructure\Persistence\Models\User;
 use App\Shared\Domain\Pagination\PaginatedResult;
+use DateTimeImmutable;
 
 class UserService
 {
@@ -28,9 +31,9 @@ class UserService
     /**
      * @return PaginatedResult<int, UserEntity>
      */
-    public function paginate(int $perPage = 15): PaginatedResult
+    public function paginate(int $perPage = 15, ?UserRole $role = null, ?string $status = null, ?string $search = null): PaginatedResult
     {
-        return $this->listUsers->execute($perPage);
+        return $this->listUsers->execute($perPage, $role, $status, $search);
     }
 
     public function find(int $id): ?UserEntity
@@ -47,6 +50,10 @@ class UserService
     {
         $before = $dto->status === UserStatus::Active ? $this->getUser->execute($userId) : null;
         $updated = $this->updateUser->execute($userId, $dto);
+        if ($before !== null && ! $before->isActive()) {
+            $this->stampAccountVerified($userId);
+            $updated = $this->getUser->execute($userId) ?? $updated;
+        }
 
         // Activating through the edit form notifies exactly like the
         // activate button: only on a real suspended→active change.
@@ -72,6 +79,10 @@ class UserService
     {
         $before = $this->getUser->execute($userId);
         $activated = $this->updateUser->execute($userId, new UpdateUserDTO(status: UserStatus::Active));
+        if ($before !== null && ! $before->isActive()) {
+            $this->stampAccountVerified($userId);
+            $activated = $this->getUser->execute($userId) ?? $activated;
+        }
 
         if ($before !== null && ! $before->isActive()) {
             $this->notifyAccountActivated($activated);
@@ -86,6 +97,20 @@ class UserService
     public function suspend(int $userId): UserEntity
     {
         return $this->updateUser->execute($userId, new UpdateUserDTO(status: UserStatus::Suspended));
+    }
+
+    /**
+     * First approval stamps account_verified_at (never overwrites):
+     * it is what separates «awaiting approval» — who may log in only
+     * to edit his own data (2026-12-23) — from a customer suspended
+     * after approval, who stays fully blocked.
+     */
+    private function stampAccountVerified(int $userId): void
+    {
+        User::query()
+            ->whereKey($userId)
+            ->whereNull('account_verified_at')
+            ->update(['account_verified_at' => (new DateTimeImmutable)->format('Y-m-d H:i:s')]);
     }
 
     /**

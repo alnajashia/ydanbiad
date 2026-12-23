@@ -67,7 +67,9 @@ return [
     'user_protect_admin_only' => 'Only a system admin explicitly granted the permissions-management permission can protect an account or stop its protection; no other user can protect his own or anyone else’s account.',
     'user_unprotect_self_only' => 'Only the account owner himself can remove the protection from this account.',
     'user_protect_target_requires_permissions_manage' => 'This user cannot be protected because he does not hold the “Manage permissions” permission. Grant him the “Manage permissions” permission first, then try protecting his account again.',
-    'users_activate_permission_required' => 'You do not have permission to activate or suspend users. Ask the system admin for it.',
+    'customer_personal_data_owner_only' => 'Nobody can edit a customer’s personal data, to protect the customer’s privacy; only the customer himself edits his own data in the app, and only before the system admin confirms his account.',
+    'customer_personal_data_locked_after_confirmation' => 'Your account has been confirmed by the system admin, so you can no longer edit your personal data. You can still change your password and edit your saved address; contact the administration for any other correction.',
+    'users_activate_permission_required' => 'You do not have permission to activate or suspend accounts. Ask the system admin for it.',
     'permissions_grant_beyond_own' => 'You cannot grant a permission you do not hold yourself. A permission withheld from you cannot be granted to anyone else.',
     'admin_account_manage_only' => 'Creating a system admin account, promoting a user to system admin, or changing a user’s role, password, or phone is reserved to a holder of “Manage permissions”.',
 ];

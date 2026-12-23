@@ -15,9 +15,9 @@ class ListEmployeesUseCase
     /**
      * @return PaginatedResult<int, EmployeeEntity>
      */
-    public function execute(int $perPage = 15, ?int $branchId = null): PaginatedResult
+    public function execute(int $perPage = 15, ?int $branchId = null, ?string $search = null, ?int $jobId = null): PaginatedResult
     {
-        return $this->employees->paginate($perPage, $branchId);
+        return $this->employees->paginate($perPage, $branchId, $search, $jobId);
     }
 
     /**

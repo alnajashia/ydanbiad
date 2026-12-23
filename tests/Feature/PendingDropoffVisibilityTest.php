@@ -103,7 +103,10 @@ function dropoffScenario(): array
     $sabain = dropoffDistrict($sanaa, 'السبعين', 'Al Sabain');
     $crater = dropoffDistrict($aden, 'كريتر', 'Crater');
 
-    $receiver = dropoffBranch('فرع الاستلام', $aden, $crater);
+    // One branch per district (2026-12-23): the receiver branch
+    // sits in another Aden district than the far branch.
+    $mansoura = dropoffDistrict($aden, 'المنصورة', 'Al Mansoura');
+    $receiver = dropoffBranch('فرع الاستلام', $aden, $mansoura);
 
     return [
         'shipment' => pendingDropoffShipment($sanaa, $haddah, $receiver),

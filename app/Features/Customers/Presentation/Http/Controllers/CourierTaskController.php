@@ -58,7 +58,12 @@ class CourierTaskController extends Controller
             default => $this->allTasksQuery($courierId),
         };
 
-        $query->with(['senderBranch', 'receiverBranch', 'schedule'])
+        // customer.user feeds sender_name/sender_phone (WhatsApp
+        // button, point 5): the assigned courier needs the sender's
+        // number on a pickup task. The queries above already scope
+        // to THIS courier's own tasks, so no other courier or branch
+        // ever receives another sender's number.
+        $query->with(['senderBranch', 'receiverBranch', 'schedule', 'customer.user'])
             ->withCount('parcels')
             ->latest();
 
@@ -88,6 +93,9 @@ class CourierTaskController extends Controller
     {
         $model = $this->findOwnTask($request->user()->id, $shipment, [
             'parcels', 'schedule', 'trackingEvents', 'senderBranch', 'receiverBranch',
+            // sender_name/sender_phone for the assigned courier only
+            // (findOwnTask 404s for anyone not assigned).
+            'customer.user',
         ]);
 
         return response()->json([

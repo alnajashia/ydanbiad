@@ -20,7 +20,7 @@ class UpdateEmployeeRequest extends FormRequest
         $employeeId = $this->route('employee');
 
         return [
-            'branch_id' => ['sometimes', 'integer', Rule::exists('branches', 'id')],
+            'branch_id' => ['sometimes', 'nullable', 'integer', Rule::exists('branches', 'id')],
             'job_id' => ['sometimes', 'integer', Rule::exists('jobs', 'id')],
             'employee_number' => [
                 'sometimes',

@@ -4,6 +4,7 @@ namespace App\Features\Employees\Presentation\Http\Controllers;
 
 use App\Features\Employees\Application\DTOs\CreateEmployeeDTO;
 use App\Features\Employees\Application\Support\BranchEmployeeAuthorizer;
+use App\Features\Employees\Application\Support\JobRoleResolver;
 use App\Features\Employees\Application\UseCases\CreateBranchEmployeeUseCase;
 use App\Features\Employees\Application\UseCases\CreateEmployeeUseCase;
 use App\Features\Employees\Infrastructure\Persistence\Models\Job;
@@ -88,6 +89,11 @@ class BranchManagerEmployeeController extends Controller
             ]);
         }
 
+        // «مدير نظام» is never a branch manager's to assign (2026-12-23).
+        if (JobRoleResolver::isAdminJobName($job->name)) {
+            abort(403, __('errors.admin_account_manage_only'));
+        }
+
         $user = User::query()->findOrFail((int) $data['user_id']);
 
         UserProtectionGuard::assertActorCanMutate($request->user(), $user);
@@ -115,6 +121,7 @@ class BranchManagerEmployeeController extends Controller
     {
         $jobs = Job::query()
             ->where('name', '!=', BranchManagerSynchronizer::MANAGER_JOB_NAME)
+            ->where('name', '!=', JobRoleResolver::ADMIN_JOB_NAME)
             ->orderBy('name')
             ->get()
             ->map(fn (Job $job): array => [

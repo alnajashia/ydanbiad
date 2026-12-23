@@ -11,6 +11,7 @@ use App\Features\Customers\Presentation\Http\Requests\UpdateCustomerRequest;
 use App\Features\Customers\Presentation\Http\Resources\CustomerResource;
 use App\Features\Employees\Infrastructure\Persistence\Models\Employee;
 use App\Features\Permissions\Application\Services\PermissionService;
+use App\Features\Users\Application\Services\CustomerPersonalDataGuard;
 use App\Features\Users\Application\Services\UserProtectionGuard;
 use App\Features\Users\Domain\Enums\UserRole;
 use App\Http\Controllers\Controller;
@@ -147,6 +148,13 @@ class CustomerController extends Controller
 
         $this->guardAdminOnOthers($request, 'users.edit', $entity->userId);
         UserProtectionGuard::assertActorCanMutateUserId($user, $entity->userId);
+
+        // Ahmed (2026-12-23): the customer's city/district/address
+        // is personal data — only the customer himself edits it, so
+        // this route is not an alternate door around the users-edit
+        // guard. Creating the record for a newly created customer
+        // account (store) is creation, untouched.
+        CustomerPersonalDataGuard::assertOnlyCustomerHimselfRecord($user, $entity, $request->validated());
 
         $updated = $this->customerService->update($customer, UpdateCustomerDTO::toDto($request->validated()));
 
