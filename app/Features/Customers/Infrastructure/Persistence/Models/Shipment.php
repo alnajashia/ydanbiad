@@ -3,6 +3,7 @@
 namespace App\Features\Customers\Infrastructure\Persistence\Models;
 
 use App\Features\Audit\Infrastructure\Support\HasAuditColumns;
+use App\Features\Customers\Domain\Enums\BranchStatus;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentScope;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
@@ -140,6 +141,93 @@ class Shipment extends Model
                     };
                 });
             }
+        });
+    }
+
+    /**
+     * A «سأسلم للفرع» shipment still with the sender: the customer
+     * chose no branch and may hand it to ANY branch in any city, so
+     * sender_branch_id stays null until a branch actually receives
+     * it (Ahmed, 2026-12-16 / 2026-12-23).
+     */
+    public function isPendingBranchDropoff(): bool
+    {
+        return $this->pickup_method === PickupMethod::BranchDropoff
+            && $this->status === ShipmentStatus::AwaitingPickup
+            && $this->sender_branch_id === null;
+    }
+
+    /**
+     * Pending branch-dropoff shipments visible to one branch outside
+     * its shipment_permissions view scope (Ahmed, 2026-12-23):
+     *
+     * - Automatic listing (no search term): only branches matching
+     *   the sender's city AND district see it. A dropoff shipment
+     *   stores no pickup city/district (PickupLocationService leaves
+     *   them null), so the sender's location is the customer's
+     *   registered city/district, falling back to the saved address;
+     *   a pickup city/district recorded on the shipment itself also
+     *   counts. When a district is unknown on either side the city
+     *   match alone decides, mirroring the pickup-queue fallback.
+     * - Search (a term was sent) and detail view: every ACTIVE
+     *   branch may find and open it, whatever its city/district, so
+     *   the customer really can hand it to any branch.
+     *
+     * The exception never overrides a branch whose view scope is
+     * empty (denied) and never exposes shipments that are not
+     * pending dropoffs. Once a branch receives the shipment,
+     * sender_branch_id is set and it leaves every other branch's
+     * list, leaving only the normal view scope.
+     *
+     * @param  Builder<Shipment>  $query
+     * @return Builder<Shipment>
+     */
+    public function scopePendingDropoffVisibleToBranch(Builder $query, Branch $branch, bool $searching): Builder
+    {
+        if ($branch->status !== BranchStatus::Active
+            || $branch->shipmentScopesFor('view') === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $query->where('pickup_method', PickupMethod::BranchDropoff->value)
+            ->where('status', ShipmentStatus::AwaitingPickup->value)
+            ->whereNull('sender_branch_id');
+
+        if ($searching) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $geo) use ($branch): void {
+            $geo->where(function (Builder $recorded) use ($branch): void {
+                $recorded->where('pickup_city_id', $branch->city_id)
+                    ->where(function (Builder $district) use ($branch): void {
+                        $district->where('pickup_district_id', $branch->district_id)
+                            ->orWhereNull('pickup_district_id');
+                        if ($branch->district_id === null) {
+                            $district->orWhereRaw('1 = 1');
+                        }
+                    });
+            })->orWhereHas('customer', function (Builder $customer) use ($branch): void {
+                $customer->where(function (Builder $registered) use ($branch): void {
+                    $registered->where('city_id', $branch->city_id)
+                        ->where(function (Builder $district) use ($branch): void {
+                            $district->where('district_id', $branch->district_id)
+                                ->orWhereNull('district_id');
+                            if ($branch->district_id === null) {
+                                $district->orWhereRaw('1 = 1');
+                            }
+                        });
+                })->orWhereHas('addresses', function (Builder $address) use ($branch): void {
+                    $address->where('city_id', $branch->city_id)
+                        ->where(function (Builder $district) use ($branch): void {
+                            $district->where('district_id', $branch->district_id)
+                                ->orWhereNull('district_id');
+                            if ($branch->district_id === null) {
+                                $district->orWhereRaw('1 = 1');
+                            }
+                        });
+                });
+            });
         });
     }
 
