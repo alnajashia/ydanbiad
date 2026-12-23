@@ -4,9 +4,11 @@ namespace App\Features\Customers\Application\UseCases;
 
 use App\Features\Audit\Application\Services\ActivityLogger;
 use App\Features\Customers\Application\Services\ShipmentPricingService;
+use App\Features\Customers\Domain\Enums\BranchStatus;
 use App\Features\Customers\Domain\Enums\PickupMethod;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Domain\Enums\VerificationType;
+use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\Shipment;
 use App\Features\Customers\Infrastructure\Persistence\Models\ShipmentVerification;
 use App\Features\Customers\Infrastructure\Persistence\Models\SmsMessage;
@@ -58,18 +60,28 @@ class VerifyShipmentCustodyUseCase
     {
         $employeeBranchId = $this->employeeBranchId($actor);
 
+        $isDropoff = $shipment->pickup_method === PickupMethod::BranchDropoff;
+        $isPendingDropoff = $shipment->isPendingBranchDropoff();
+
         // The receiving branch becomes the sender branch. A courier
         // brings the shipment to the branch that claimed the pickup;
-        // a branch-dropoff customer may use ANY branch. Once the
-        // sender branch is set, only its employees confirm receipt.
-        $expectedBranchId = $shipment->sender_branch_id ?? $shipment->pickup_assigned_branch_id;
+        // a branch-dropoff customer may use ANY active branch in any
+        // city/district while the shipment is still awaiting receipt
+        // (Ahmed, 2026-12-23) — a pickup assignment never reserves a
+        // dropoff. Once the sender branch is set, only its employees
+        // confirm receipt.
+        $expectedBranchId = $shipment->sender_branch_id
+            ?? ($isPendingDropoff ? null : $shipment->pickup_assigned_branch_id);
 
         if ($employeeBranchId === null
             || ($expectedBranchId !== null && $employeeBranchId !== $expectedBranchId)) {
             abort(403, __('errors.unauthorized'));
         }
 
-        $isDropoff = $shipment->pickup_method === PickupMethod::BranchDropoff;
+        if ($isPendingDropoff
+            && Branch::query()->find($employeeBranchId)?->status !== BranchStatus::Active) {
+            abort(403, __('errors.unauthorized'));
+        }
 
         /** @var ShipmentVerification|null $verification */
         $verification = $shipment->verifications()
@@ -90,6 +102,13 @@ class VerifyShipmentCustodyUseCase
 
         return DB::transaction(function () use ($shipment, $actor, $verification, $employeeBranchId, $actualWeight): array {
             $locked = Shipment::query()->lockForUpdate()->findOrFail($shipment->id);
+            // Re-check under the lock: another branch may have
+            // received this dropoff first, and it is theirs now.
+            if ($locked->sender_branch_id !== null && $locked->sender_branch_id !== $employeeBranchId) {
+                throw ValidationException::withMessages([
+                    'shipment' => [__('errors.shipment_already_handed_or_closed')],
+                ]);
+            }
             if ($locked->status === ShipmentStatus::AtSourceBranch || $locked->status->isTerminal()) {
                 throw ValidationException::withMessages([
                     'shipment' => [__('errors.shipment_already_handed_or_closed')],
@@ -235,7 +254,10 @@ class VerifyShipmentCustodyUseCase
 
     private function employeeBranchId(User $actor): ?int
     {
-        if ($actor->role !== UserRole::Employee) {
+        // The route's shipments.custody permission (with explicit
+        // deny overriding everyone) decides who may receive; the
+        // branch comes from the employee record, manager included.
+        if (! in_array($actor->role, [UserRole::Employee, UserRole::BranchManager], true)) {
             return null;
         }
 

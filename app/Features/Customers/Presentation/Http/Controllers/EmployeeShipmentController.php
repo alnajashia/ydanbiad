@@ -9,6 +9,7 @@ use App\Features\Customers\Application\UseCases\CreateEmployeeShipmentUseCase;
 use App\Features\Customers\Application\UseCases\DeleteCustomerShipmentUseCase;
 use App\Features\Customers\Application\UseCases\UpdateCustomerShipmentUseCase;
 use App\Features\Customers\Domain\Enums\PickupMethod;
+use App\Features\Customers\Domain\Enums\ShipmentScope;
 use App\Features\Customers\Domain\Enums\ShipmentStatus;
 use App\Features\Customers\Infrastructure\Persistence\Models\Branch;
 use App\Features\Customers\Infrastructure\Persistence\Models\Customer;
@@ -54,9 +55,14 @@ class EmployeeShipmentController extends Controller
         $employee = $this->employeeFor($request->user());
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
         $status = $request->string('status')->trim()->toString();
-        $search = $request->string('q')->trim()->toString();
+        // `search` is the documented parameter (Ahmed, 2026-12-23);
+        // `q` stays accepted for the surfaces already sending it.
+        $search = $request->string('search')->trim()->toString();
+        if ($search === '') {
+            $search = $request->string('q')->trim()->toString();
+        }
 
-        $baseQuery = $this->branchShipmentsQuery($employee->branchId);
+        $baseQuery = $this->branchShipmentsQuery($employee->branchId, searching: $search !== '');
 
         $grouped = (clone $baseQuery)
             ->selectRaw('status, COUNT(*) as aggregate')
@@ -107,7 +113,9 @@ class EmployeeShipmentController extends Controller
     {
         $employee = $this->employeeFor($request->user());
 
-        $model = $this->branchShipmentsQuery($employee->branchId)
+        // Detail view follows the search rule: a pending
+        // «سأسلم للفرع» shipment may be opened by any active branch.
+        $model = $this->branchShipmentsQuery($employee->branchId, searching: true)
             ->where('id', $shipment)
             ->with([
                 'parcels', 'schedule', 'trackingEvents',
@@ -290,13 +298,15 @@ class EmployeeShipmentController extends Controller
     }
 
     /**
-     * Shipments visible to the given branch under its view scope.
-     * A missing branch row (employee pointing at a deleted branch)
-     * sees nothing.
+     * Shipments visible to the given branch: its view scope, plus
+     * pending «سأسلم للفرع» shipments under Ahmed's 2026-12-23 rule
+     * (automatic listing only for the sender's city/district; search
+     * and detail for any active branch). A missing branch row
+     * (employee pointing at a deleted branch) sees nothing.
      *
      * @return Builder<Shipment>
      */
-    private function branchShipmentsQuery(int $branchId): Builder
+    private function branchShipmentsQuery(int $branchId, bool $searching = false): Builder
     {
         $branch = Branch::query()->find($branchId);
 
@@ -304,7 +314,14 @@ class EmployeeShipmentController extends Controller
             return Shipment::query()->whereRaw('1 = 0');
         }
 
-        return Shipment::query()->withinBranchShipmentScope($branch, 'view');
+        if (in_array(ShipmentScope::All->value, $branch->shipmentScopesFor('view'), true)) {
+            return Shipment::query();
+        }
+
+        return Shipment::query()->where(function (Builder $visible) use ($branch, $searching): void {
+            $visible->where(fn (Builder $scoped) => $scoped->withinBranchShipmentScope($branch, 'view'))
+                ->orWhere(fn (Builder $dropoff) => $dropoff->pendingDropoffVisibleToBranch($branch, $searching));
+        });
     }
 
     private function employeeFor(User $user): EmployeeEntity
