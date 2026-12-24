@@ -30,7 +30,12 @@ class ListPickupQueueUseCase
             ->where('status', ShipmentStatus::AwaitingPickup)
             ->whereIn('pickup_method', [PickupMethod::CurrentAddress, PickupMethod::AnotherAddress])
             ->whereNull('pickup_courier_id')
-            ->orderBy('created_at');
+            // Newest first (Ahmed, 2026-12-24): the latest added
+            // shipment heads the «شحنات تحتاج توصيل» table. The id
+            // tiebreak keeps the order stable across pages when two
+            // shipments share a created_at second.
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
 
         if ($actor->role === UserRole::Admin) {
             return $query->paginate($perPage);
