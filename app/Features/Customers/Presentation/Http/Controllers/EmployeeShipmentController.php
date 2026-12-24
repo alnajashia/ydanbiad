@@ -77,7 +77,10 @@ class EmployeeShipmentController extends Controller
         $query = (clone $baseQuery)
             ->with(['senderBranch', 'receiverBranch', 'schedule'])
             ->withCount('parcels')
-            ->latest();
+            // Newest first, id tiebreak for a stable order across
+            // pages when created_at seconds tie.
+            ->latest()
+            ->latest('id');
 
         if ($status !== '' && ShipmentStatus::tryFrom($status) !== null) {
             $query->where('status', $status);

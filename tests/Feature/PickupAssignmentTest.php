@@ -364,3 +364,31 @@ test('branch manager tracks claimed and received shipments with status filter', 
         ->assertOk()->json('shipments');
     expect(collect($tracking)->pluck('id'))->not->toContain($created['id']);
 });
+
+test('pickup queue lists the newest shipment first across pages', function () {
+    $world = pickupWorld();
+    Sanctum::actingAs(User::factory()->create());
+
+    $ids = [];
+    foreach (range(1, 4) as $i) {
+        $ids[] = $this->postJson('/api/customer/shipments', pickupPayload($world))
+            ->assertCreated()->json('shipment.id');
+    }
+
+    // Oldest → newest, with the last two sharing a created_at second
+    // so the id tiebreak decides between them.
+    $times = ['2026-12-20 10:00:00', '2026-12-21 10:00:00', '2026-12-22 10:00:00', '2026-12-22 10:00:00'];
+    foreach ($ids as $index => $id) {
+        Shipment::query()->whereKey($id)->update(['created_at' => $times[$index]]);
+    }
+
+    Sanctum::actingAs(pickupManager($world['branchA']));
+
+    $page1 = $this->getJson('/api/branch/pickup-queue?per_page=2&page=1')
+        ->assertOk()->json('shipments');
+    $page2 = $this->getJson('/api/branch/pickup-queue?per_page=2&page=2')
+        ->assertOk()->json('shipments');
+
+    expect(collect($page1)->pluck('id')->all())->toBe([$ids[3], $ids[2]])
+        ->and(collect($page2)->pluck('id')->all())->toBe([$ids[1], $ids[0]]);
+});

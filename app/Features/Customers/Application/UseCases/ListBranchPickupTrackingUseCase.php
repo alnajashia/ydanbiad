@@ -26,7 +26,8 @@ class ListBranchPickupTrackingUseCase
             ->with(['parcels', 'schedule', 'customer.user', 'pickupCourier', 'pickupCity', 'pickupDistrict', 'senderBranch', 'receiverBranch'])
             ->when($status !== null && $status !== '', fn (Builder $q) => $q->where('status', $status))
             ->orderByDesc('pickup_assigned_at')
-            ->orderByDesc('created_at');
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
 
         if ($actor->role === UserRole::Admin) {
             return $query
